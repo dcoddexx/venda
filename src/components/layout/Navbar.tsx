@@ -56,11 +56,11 @@ export function Navbar() {
           </span>
         </Link>
 
-        {/* Desktop Nav */}
+        {/* Authenticated Nav & Controls */}
         {user ? (
-          <div className="hidden items-center gap-2 md:flex">
+          <div className="flex items-center gap-2 md:gap-4">
             {profile?.is_onboarded && (
-              <>
+              <nav className="hidden items-center gap-1 md:flex">
                 <Link to="/dashboard" className={navLinkClass('/dashboard')}>
                   <LayoutDashboard className="h-4 w-4" />
                   Dashboard
@@ -79,14 +79,15 @@ export function Navbar() {
                     Admin
                   </Link>
                 )}
-              </>
+              </nav>
             )}
 
-            <div className="ml-2 flex items-center gap-3 border-l border-gray-200 pl-4">
+            <div className="flex items-center gap-2.5 md:border-l md:border-gray-200 md:pl-4">
               <NotificationBell userId={user.id} />
+
               <div className="flex items-center gap-2.5">
                 <div className="relative">
-                  <div className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-full border border-gray-200 bg-indigo-600 text-xs font-bold text-white">
+                  <div className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-full border border-gray-200 bg-indigo-600 text-xs font-bold text-white md:h-9 md:w-9">
                     {profile?.logo_url ? (
                       <img
                         src={profile.logo_url}
@@ -99,7 +100,7 @@ export function Navbar() {
                   </div>
                   <span
                     title={isOnline ? 'Online (Realtime)' : 'Connecting...'}
-                    className={`absolute -right-0.5 -bottom-0.5 h-3 w-3 rounded-full border-2 border-white ${
+                    className={`absolute -right-0.5 -bottom-0.5 h-2.5 w-2.5 rounded-full border-2 border-white md:h-3 md:w-3 ${
                       isOnline ? 'bg-emerald-500' : 'bg-gray-300'
                     }`}
                   />
@@ -117,10 +118,19 @@ export function Navbar() {
               <button
                 type="button"
                 onClick={handleSignOut}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-semibold text-gray-700 transition hover:bg-gray-100"
+                className="hidden items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-semibold text-gray-700 transition hover:bg-gray-100 md:inline-flex"
               >
                 <LogOut className="h-3.5 w-3.5" />
                 Sign out
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setMobileOpen((prev) => !prev)}
+                className="rounded-lg p-2 text-gray-600 hover:bg-gray-100 md:hidden"
+                aria-label="Toggle navigation menu"
+              >
+                {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
               </button>
             </div>
           </div>
@@ -138,39 +148,6 @@ export function Navbar() {
             >
               Get Started
             </Link>
-          </div>
-        )}
-
-        {/* Mobile menu toggle */}
-        {user && (
-          <div className="flex items-center gap-2 md:hidden">
-            <NotificationBell userId={user.id} />
-            <div className="relative">
-              <div className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-full border border-gray-200 bg-indigo-600 text-xs font-bold text-white">
-                {profile?.logo_url ? (
-                  <img
-                    src={profile.logo_url}
-                    alt={profile.business_name ?? 'Vendor logo'}
-                    className="h-full w-full object-cover"
-                  />
-                ) : (
-                  getInitials(profile?.business_name, getInitials(user.email))
-                )}
-              </div>
-              <span
-                className={`absolute -right-0.5 -bottom-0.5 h-2.5 w-2.5 rounded-full border-2 border-white ${
-                  isOnline ? 'bg-emerald-500' : 'bg-gray-300'
-                }`}
-              />
-            </div>
-            <button
-              type="button"
-              onClick={() => setMobileOpen((prev) => !prev)}
-              className="rounded-lg p-2 text-gray-600 hover:bg-gray-100"
-              aria-label="Toggle navigation menu"
-            >
-              {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-            </button>
           </div>
         )}
       </div>

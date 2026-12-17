@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 
+const PRESENCE_TOPIC = 'venda-vendors-presence'
+
 export function usePresence(userId: string | undefined) {
   const [isOnline, setIsOnline] = useState(false)
 
@@ -12,43 +14,60 @@ export function usePresence(userId: string | undefined) {
     let active = true
 
     const updateDbOnline = async (online: boolean) => {
-      await supabase
-        .from('profiles')
-        .update({
-          is_online: online,
-          last_seen_at: new Date().toISOString(),
-        })
-        .eq('id', userId)
+      try {
+        await supabase
+          .from('profiles')
+          .update({
+            is_online: online,
+            last_seen_at: new Date().toISOString(),
+          })
+          .eq('id', userId)
+      } catch {
+        // Ignore network errors on presence sync
+      }
     }
 
-    const channel = supabase.channel('venda-vendors-presence', {
-      config: {
-        presence: { key: userId },
-      },
-    })
+    let channel: ReturnType<typeof supabase.channel> | null = null
 
-    channel
-      .on('presence', { event: 'sync' }, () => {
-        if (!active) return
-        const state = channel.presenceState()
-        const present = Boolean(state[userId] && state[userId].length > 0)
-        setIsOnline(present)
+    try {
+      const existing = supabase
+        .getChannels()
+        .find((c) => c.topic === `realtime:${PRESENCE_TOPIC}`)
+      if (existing) {
+        void supabase.removeChannel(existing)
+      }
+
+      channel = supabase.channel(PRESENCE_TOPIC, {
+        config: {
+          presence: { key: userId },
+        },
       })
-      .subscribe(async (status) => {
-        if (status === 'SUBSCRIBED') {
-          await channel.track({
-            user_id: userId,
-            online_at: new Date().toISOString(),
-          })
-          if (active) {
-            setIsOnline(true)
-            void updateDbOnline(true)
+
+      channel
+        .on('presence', { event: 'sync' }, () => {
+          if (!active || !channel) return
+          const state = channel.presenceState()
+          const present = Boolean(state[userId] && state[userId].length > 0)
+          setIsOnline(present)
+        })
+        .subscribe(async (status) => {
+          if (status === 'SUBSCRIBED' && active && channel) {
+            await channel.track({
+              user_id: userId,
+              online_at: new Date().toISOString(),
+            })
+            if (active) {
+              setIsOnline(true)
+              void updateDbOnline(true)
+            }
           }
-        }
-      })
+        })
+    } catch (err) {
+      console.warn('Presence Realtime subscription error:', err)
+    }
 
     const handleVisibilityChange = () => {
-      if (document.visibilityState === 'visible') {
+      if (document.visibilityState === 'visible' && channel) {
         void channel.track({
           user_id: userId,
           online_at: new Date().toISOString(),
@@ -69,8 +88,10 @@ export function usePresence(userId: string | undefined) {
       document.removeEventListener('visibilitychange', handleVisibilityChange)
       window.removeEventListener('beforeunload', handleBeforeUnload)
       void updateDbOnline(false)
-      void channel.untrack()
-      void supabase.removeChannel(channel)
+      if (channel) {
+        void channel.untrack()
+        void supabase.removeChannel(channel)
+      }
     }
   }, [userId])
 

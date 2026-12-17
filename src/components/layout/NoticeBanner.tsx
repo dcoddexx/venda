@@ -24,6 +24,8 @@ const SEVERITY_STYLES: Record<
   },
 }
 
+let noticeChannelSeq = 0
+
 export function NoticeBanner() {
   const [notices, setNotices] = useState<Notice[]>([])
   const [dismissedIds, setDismissedIds] = useState<string[]>(() => {
@@ -48,24 +50,45 @@ export function NoticeBanner() {
   }, [])
 
   useEffect(() => {
+    let cancelled = false
+
     const run = async () => {
-      await fetchNotices()
+      const { data, error } = await supabase
+        .from('notices')
+        .select('*')
+        .eq('is_active', true)
+        .order('created_at', { ascending: false })
+
+      if (!cancelled && !error && data) {
+        setNotices(data as Notice[])
+      }
     }
     void run()
 
-    const channel = supabase
-      .channel('venda-notices-feed')
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'notices' },
-        () => {
-          void fetchNotices()
-        }
-      )
-      .subscribe()
+    let channel: ReturnType<typeof supabase.channel> | null = null
+    try {
+      const instanceId = `${++noticeChannelSeq}-${crypto.randomUUID()}`
+      channel = supabase
+        .channel(`venda-notices-feed-${instanceId}`)
+        .on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table: 'notices' },
+          () => {
+            if (!cancelled) {
+              void fetchNotices()
+            }
+          }
+        )
+        .subscribe()
+    } catch (err) {
+      console.warn('NoticeBanner Realtime subscription error:', err)
+    }
 
     return () => {
-      void supabase.removeChannel(channel)
+      cancelled = true
+      if (channel) {
+        void supabase.removeChannel(channel)
+      }
     }
   }, [fetchNotices])
 

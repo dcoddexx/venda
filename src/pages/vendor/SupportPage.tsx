@@ -27,6 +27,8 @@ const STATUS_BADGE: Record<TicketStatus, string> = {
   closed: 'bg-gray-100 text-gray-600 border-gray-200',
 }
 
+let ticketChannelSeq = 0
+
 export function SupportPage() {
   const { user, profile } = useAuth()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -98,33 +100,45 @@ export function SupportPage() {
 
   useEffect(() => {
     if (!selectedTicketId) return
+    let cancelled = false
+
     const run = async () => {
       await fetchMessages(selectedTicketId)
     }
     void run()
 
-    const channel = supabase
-      .channel(`vendor-ticket-${selectedTicketId}`)
-      .on(
-        'postgres_changes',
-        {
-          event: 'INSERT',
-          schema: 'public',
-          table: 'ticket_messages',
-          filter: `ticket_id=eq.${selectedTicketId}`,
-        },
-        (payload) => {
-          const msg = payload.new as TicketMessage
-          setMessages((prev) => {
-            if (prev.some((m) => m.id === msg.id)) return prev
-            return [...prev, msg]
-          })
-        }
-      )
-      .subscribe()
+    let channel: ReturnType<typeof supabase.channel> | null = null
+    try {
+      const instanceId = `${++ticketChannelSeq}-${crypto.randomUUID()}`
+      channel = supabase
+        .channel(`vendor-ticket-${selectedTicketId}-${instanceId}`)
+        .on(
+          'postgres_changes',
+          {
+            event: 'INSERT',
+            schema: 'public',
+            table: 'ticket_messages',
+            filter: `ticket_id=eq.${selectedTicketId}`,
+          },
+          (payload) => {
+            if (cancelled) return
+            const msg = payload.new as TicketMessage
+            setMessages((prev) => {
+              if (prev.some((m) => m.id === msg.id)) return prev
+              return [...prev, msg]
+            })
+          }
+        )
+        .subscribe()
+    } catch (err) {
+      console.warn('SupportPage Realtime subscription error:', err)
+    }
 
     return () => {
-      void supabase.removeChannel(channel)
+      cancelled = true
+      if (channel) {
+        void supabase.removeChannel(channel)
+      }
     }
   }, [selectedTicketId, fetchMessages])
 

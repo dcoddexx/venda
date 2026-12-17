@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ArrowLeft, Bell, CheckCheck, ExternalLink, X } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
@@ -9,6 +9,8 @@ interface NotificationBellProps {
   userId: string
 }
 
+let notificationChannelSeq = 0
+
 export function NotificationBell({ userId }: NotificationBellProps) {
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
@@ -17,57 +19,65 @@ export function NotificationBell({ userId }: NotificationBellProps) {
   const [markingAll, setMarkingAll] = useState(false)
   const containerRef = useRef<HTMLDivElement | null>(null)
 
-  const fetchNotifications = useCallback(async () => {
-    const { data, error } = await supabase
-      .from('user_notifications')
-      .select('*')
-      .eq('user_id', userId)
-      .order('created_at', { ascending: false })
-      .limit(30)
-
-    if (!error && data) {
-      setNotifications(data as UserNotification[])
-    }
-  }, [userId])
-
   useEffect(() => {
-    const run = async () => {
-      await fetchNotifications()
-    }
-    void run()
+    let cancelled = false
 
-    const channel = supabase
-      .channel(`user-notifications-${userId}`)
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'user_notifications',
-          filter: `user_id=eq.${userId}`,
-        },
-        (payload) => {
-          if (payload.eventType === 'INSERT') {
-            const next = payload.new as UserNotification
-            setNotifications((prev) => {
-              if (prev.some((n) => n.id === next.id)) return prev
-              return [next, ...prev].slice(0, 30)
-            })
-          } else if (payload.eventType === 'UPDATE') {
-            const updated = payload.new as UserNotification
-            setNotifications((prev) =>
-              prev.map((n) => (n.id === updated.id ? updated : n))
-            )
-            setSelected((prev) => (prev?.id === updated.id ? updated : prev))
+    const loadInitial = async () => {
+      const { data, error } = await supabase
+        .from('user_notifications')
+        .select('*')
+        .eq('user_id', userId)
+        .order('created_at', { ascending: false })
+        .limit(30)
+
+      if (!cancelled && !error && data) {
+        setNotifications(data as UserNotification[])
+      }
+    }
+    void loadInitial()
+
+    let channel: ReturnType<typeof supabase.channel> | null = null
+    try {
+      const instanceId = `${++notificationChannelSeq}-${crypto.randomUUID()}`
+      channel = supabase
+        .channel(`user-notifications-${userId}-${instanceId}`)
+        .on(
+          'postgres_changes',
+          {
+            event: '*',
+            schema: 'public',
+            table: 'user_notifications',
+            filter: `user_id=eq.${userId}`,
+          },
+          (payload) => {
+            if (cancelled) return
+            if (payload.eventType === 'INSERT') {
+              const next = payload.new as UserNotification
+              setNotifications((prev) => {
+                if (prev.some((n) => n.id === next.id)) return prev
+                return [next, ...prev].slice(0, 30)
+              })
+            } else if (payload.eventType === 'UPDATE') {
+              const updated = payload.new as UserNotification
+              setNotifications((prev) =>
+                prev.map((n) => (n.id === updated.id ? updated : n))
+              )
+              setSelected((prev) => (prev?.id === updated.id ? updated : prev))
+            }
           }
-        }
-      )
-      .subscribe()
+        )
+        .subscribe()
+    } catch (err) {
+      console.warn('NotificationBell Realtime subscription error:', err)
+    }
 
     return () => {
-      void supabase.removeChannel(channel)
+      cancelled = true
+      if (channel) {
+        void supabase.removeChannel(channel)
+      }
     }
-  }, [userId, fetchNotifications])
+  }, [userId])
 
   useEffect(() => {
     if (!open) return
