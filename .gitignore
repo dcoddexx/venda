@@ -27,3 +27,8 @@ dist-ssr
 .docs/
 .env
 .env.local
+.env.test
+
+# Playwright test artifacts
+/test-results/
+/playwright-report/
