@@ -1,0 +1,139 @@
+import {
+  useCallback,
+  useEffect,
+  useState,
+  type ReactNode,
+} from 'react'
+import type { Session, User } from '@supabase/supabase-js'
+import { supabase } from '../lib/supabase'
+import type { AppSettings, Profile } from '../types/database'
+import { AuthContext } from './auth-context'
+
+const DEFAULT_SETTINGS: AppSettings = {
+  id: 1,
+  vat_rate: 7.5,
+  free_invoice_limit: 5,
+}
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [session, setSession] = useState<Session | null>(null)
+  const [user, setUser] = useState<User | null>(null)
+  const [profile, setProfile] = useState<Profile | null>(null)
+  const [appSettings, setAppSettings] = useState<AppSettings>(DEFAULT_SETTINGS)
+  const [loading, setLoading] = useState(true)
+
+  const fetchProfile = useCallback(async (userId: string): Promise<Profile | null> => {
+    const { data, error } = await supabase
+      .from('profiles')
+      .select('*')
+      .eq('id', userId)
+      .maybeSingle()
+
+    if (error) {
+      console.error('Error fetching profile:', error.message)
+      return null
+    }
+    const typed = (data as Profile | null) ?? null
+    setProfile(typed)
+    return typed
+  }, [])
+
+  const refreshSettings = useCallback(async () => {
+    const { data, error } = await supabase
+      .from('app_settings')
+      .select('id, vat_rate, free_invoice_limit')
+      .eq('id', 1)
+      .maybeSingle()
+
+    if (!error && data) {
+      setAppSettings({
+        id: data.id,
+        vat_rate: Number(data.vat_rate ?? 7.5),
+        free_invoice_limit: Number(data.free_invoice_limit ?? 5),
+      })
+    }
+  }, [])
+
+  const userId = user?.id
+
+  const refreshProfile = useCallback(async (): Promise<Profile | null> => {
+    if (!userId) return null
+    return fetchProfile(userId)
+  }, [userId, fetchProfile])
+
+  useEffect(() => {
+    let mounted = true
+
+    const init = async () => {
+      try {
+        const [{ data: sessionData }] = await Promise.all([
+          supabase.auth.getSession(),
+          refreshSettings(),
+        ])
+
+        if (!mounted) return
+
+        const activeSession = sessionData.session
+        setSession(activeSession)
+        setUser(activeSession?.user ?? null)
+
+        if (activeSession?.user) {
+          await fetchProfile(activeSession.user.id)
+        } else {
+          setProfile(null)
+        }
+      } finally {
+        if (mounted) setLoading(false)
+      }
+    }
+
+    void init()
+
+    const { data: authListener } = supabase.auth.onAuthStateChange(
+      (_event, nextSession) => {
+        setSession(nextSession)
+        setUser(nextSession?.user ?? null)
+        if (nextSession?.user) {
+          void fetchProfile(nextSession.user.id)
+        } else {
+          setProfile(null)
+        }
+      }
+    )
+
+    return () => {
+      mounted = false
+      authListener.subscription.unsubscribe()
+    }
+  }, [fetchProfile, refreshSettings])
+
+  const signOut = useCallback(async () => {
+    if (userId) {
+      await supabase
+        .from('profiles')
+        .update({ is_online: false, last_seen_at: new Date().toISOString() })
+        .eq('id', userId)
+    }
+    await supabase.auth.signOut()
+    setSession(null)
+    setUser(null)
+    setProfile(null)
+  }, [userId])
+
+  return (
+    <AuthContext.Provider
+      value={{
+        session,
+        user,
+        profile,
+        appSettings,
+        loading,
+        refreshProfile,
+        refreshSettings,
+        signOut,
+      }}
+    >
+      {children}
+    </AuthContext.Provider>
+  )
+}

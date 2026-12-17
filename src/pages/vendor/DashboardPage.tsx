@@ -1,0 +1,402 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import {
+  CheckCircle2,
+  Clock,
+  Eye,
+  FileText,
+  Plus,
+  Receipt,
+  Share2,
+  TrendingUp,
+} from 'lucide-react'
+import { useAuth } from '../../hooks/useAuth'
+import { supabase } from '../../lib/supabase'
+import { formatNaira, formatShortDate } from '../../lib/format'
+import type { Invoice, InvoiceStatus } from '../../types/database'
+import { CreateInvoiceModal } from '../../components/invoices/CreateInvoiceModal'
+import { CopySharePanel } from '../../components/invoices/CopySharePanel'
+import { ReceiptReviewModal } from '../../components/invoices/ReceiptReviewModal'
+import { UpgradeModal } from '../../components/invoices/UpgradeModal'
+
+type TabFilter = 'all' | 'unpaid' | 'receipt_uploaded' | 'paid'
+
+const STATUS_BADGES: Record<
+  InvoiceStatus,
+  { label: string; className: string }
+> = {
+  unpaid: {
+    label: 'Unpaid',
+    className: 'bg-gray-100 text-gray-700 border-gray-200',
+  },
+  receipt_uploaded: {
+    label: 'Receipt Uploaded',
+    className: 'bg-amber-50 text-amber-700 border-amber-200',
+  },
+  paid: {
+    label: 'Paid',
+    className: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  },
+  cancelled: {
+    label: 'Cancelled',
+    className: 'bg-red-50 text-red-700 border-red-200',
+  },
+}
+
+export function DashboardPage() {
+  const { user, profile, appSettings, refreshProfile, refreshSettings } = useAuth()
+  const [invoices, setInvoices] = useState<Invoice[]>([])
+  const [loading, setLoading] = useState(true)
+  const [activeTab, setActiveTab] = useState<TabFilter>('all')
+
+  const [createOpen, setCreateOpen] = useState(false)
+  const [upgradeOpen, setUpgradeOpen] = useState(false)
+  const [sharedInvoice, setSharedInvoice] = useState<Invoice | null>(null)
+  const [reviewInvoice, setReviewInvoice] = useState<Invoice | null>(null)
+
+  const userId = user?.id
+
+  const fetchInvoices = useCallback(async () => {
+    if (!userId) return
+    const { data, error } = await supabase
+      .from('invoices')
+      .select('*, invoice_items(*), payment_proofs(*)')
+      .eq('seller_id', userId)
+      .order('created_at', { ascending: false })
+
+    if (!error && data) {
+      setInvoices(data as Invoice[])
+    }
+    setLoading(false)
+  }, [userId])
+
+  useEffect(() => {
+    let active = true
+    const run = async () => {
+      if (!userId) {
+        if (active) setLoading(false)
+        return
+      }
+      await Promise.all([fetchInvoices(), refreshSettings()])
+    }
+    void run()
+    return () => {
+      active = false
+    }
+  }, [userId, fetchInvoices, refreshSettings])
+
+  const metrics = useMemo(() => {
+    let totalPaid = 0
+    let pendingReceipts = 0
+    let unpaidOrders = 0
+
+    for (const inv of invoices) {
+      if (inv.status === 'paid') {
+        totalPaid += Number(inv.total_amount ?? 0)
+      } else if (inv.status === 'receipt_uploaded') {
+        pendingReceipts += 1
+      } else if (inv.status === 'unpaid') {
+        unpaidOrders += 1
+      }
+    }
+    return { totalPaid, pendingReceipts, unpaidOrders }
+  }, [invoices])
+
+  const filteredInvoices = useMemo(() => {
+    if (activeTab === 'all') return invoices
+    return invoices.filter((inv) => inv.status === activeTab)
+  }, [invoices, activeTab])
+
+  const handleOpenCreate = () => {
+    const usedCount = Math.max(profile?.invoices_created ?? 0, invoices.length)
+    if (
+      profile?.plan_tier === 'free' &&
+      usedCount >= appSettings.free_invoice_limit
+    ) {
+      setUpgradeOpen(true)
+      return
+    }
+    setCreateOpen(true)
+  }
+
+  const handleConfirmPayment = async (invoice: Invoice) => {
+    if (!user?.id) return
+    const now = new Date().toISOString()
+
+    const { error: invErr } = await supabase
+      .from('invoices')
+      .update({ status: 'paid' })
+      .eq('id', invoice.id)
+      .eq('seller_id', user.id)
+
+    if (invErr) throw new Error(invErr.message)
+
+    await supabase
+      .from('payment_proofs')
+      .update({ verified_at: now })
+      .eq('invoice_id', invoice.id)
+      .is('verified_at', null)
+
+    await supabase.from('system_logs').insert({
+      actor_id: user.id,
+      action: 'payment_confirmed',
+      entity_type: 'invoice',
+      entity_id: invoice.id,
+      metadata: {
+        short_code: invoice.short_code,
+        total_amount: invoice.total_amount,
+      },
+    })
+
+    await fetchInvoices()
+  }
+
+  const tabs: Array<{ key: TabFilter; label: string; count: number }> = [
+    { key: 'all', label: 'All', count: invoices.length },
+    { key: 'unpaid', label: 'Unpaid', count: metrics.unpaidOrders },
+    {
+      key: 'receipt_uploaded',
+      label: 'Receipt Uploaded',
+      count: metrics.pendingReceipts,
+    },
+    {
+      key: 'paid',
+      label: 'Paid',
+      count: invoices.filter((i) => i.status === 'paid').length,
+    },
+  ]
+
+  return (
+    <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
+      {/* Header */}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-gray-900">
+            {profile?.business_name || 'Vendor Dashboard'}
+          </h1>
+          <p className="mt-1 text-sm text-gray-500">
+            Create checkout links, share in DMs, and verify bank transfer receipts.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={handleOpenCreate}
+          className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700"
+        >
+          <Plus className="h-4 w-4" />
+          Create Invoice
+        </button>
+      </div>
+
+      {/* KPI Summary Cards */}
+      <div className="mt-6 grid gap-4 sm:grid-cols-3">
+        <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-xs">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold uppercase tracking-wider text-gray-500">
+              Total Revenue Paid
+            </span>
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600">
+              <TrendingUp className="h-4 w-4" />
+            </div>
+          </div>
+          <p className="mt-3 text-2xl font-bold tabular-nums text-gray-900">
+            {formatNaira(metrics.totalPaid)}
+          </p>
+        </div>
+
+        <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-xs">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold uppercase tracking-wider text-gray-500">
+              Pending Receipts
+            </span>
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-50 text-amber-600">
+              <Receipt className="h-4 w-4" />
+            </div>
+          </div>
+          <p className="mt-3 text-2xl font-bold tabular-nums text-gray-900">
+            {metrics.pendingReceipts}
+          </p>
+        </div>
+
+        <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-xs">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold uppercase tracking-wider text-gray-500">
+              Unpaid Orders
+            </span>
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600">
+              <Clock className="h-4 w-4" />
+            </div>
+          </div>
+          <p className="mt-3 text-2xl font-bold tabular-nums text-gray-900">
+            {metrics.unpaidOrders}
+          </p>
+        </div>
+      </div>
+
+      {/* Universal Copy & Share Panel */}
+      {sharedInvoice && (
+        <div className="mt-6">
+          <CopySharePanel
+            invoice={sharedInvoice}
+            businessName={profile?.business_name}
+            onClose={() => setSharedInvoice(null)}
+          />
+        </div>
+      )}
+
+      {/* Filter Tabs */}
+      <div className="mt-8 flex gap-2 overflow-x-auto border-b border-gray-200 pb-3">
+        {tabs.map((tab) => {
+          const active = activeTab === tab.key
+          return (
+            <button
+              key={tab.key}
+              type="button"
+              onClick={() => setActiveTab(tab.key)}
+              className={`inline-flex shrink-0 items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
+                active
+                  ? 'bg-gray-900 text-white'
+                  : 'bg-white text-gray-600 hover:bg-gray-100'
+              }`}
+            >
+              <span>{tab.label}</span>
+              <span
+                className={`rounded-full px-2 py-0.5 text-[11px] ${
+                  active ? 'bg-white/20 text-white' : 'bg-gray-100 text-gray-700'
+                }`}
+              >
+                {tab.count}
+              </span>
+            </button>
+          )
+        })}
+      </div>
+
+      {/* Invoices List */}
+      <div className="mt-5">
+        {loading ? (
+          <div className="rounded-2xl border border-gray-200 bg-white p-10 text-center text-sm text-gray-500">
+            Loading your invoices...
+          </div>
+        ) : filteredInvoices.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-gray-300 bg-white p-10 text-center">
+            <FileText className="mx-auto h-9 w-9 text-gray-400" />
+            <h3 className="mt-3 text-sm font-semibold text-gray-900">
+              No invoices in this view
+            </h3>
+            <p className="mt-1 text-xs text-gray-500">
+              Tap &ldquo;Create Invoice&rdquo; to generate a payment link for your next customer.
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {filteredInvoices.map((inv) => {
+              const badge = STATUS_BADGES[inv.status] ?? STATUS_BADGES.unpaid
+              const hasProof = (inv.payment_proofs?.length ?? 0) > 0
+
+              return (
+                <div
+                  key={inv.id}
+                  className="flex flex-col justify-between gap-4 rounded-2xl border border-gray-200 bg-white p-4 shadow-xs transition hover:border-gray-300 sm:flex-row sm:items-center sm:p-5"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono text-xs font-bold text-indigo-700">
+                        #{inv.short_code}
+                      </span>
+                      <span
+                        className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${badge.className}`}
+                      >
+                        {badge.label}
+                      </span>
+                      <span className="text-xs text-gray-400">
+                        {formatShortDate(inv.created_at)}
+                      </span>
+                    </div>
+
+                    <p className="mt-1.5 truncate text-base font-semibold text-gray-900">
+                      {inv.customer_name}
+                    </p>
+                    <p className="text-xs text-gray-500">
+                      {inv.invoice_items?.length ?? 0} item(s)
+                      {inv.customer_phone ? ` • ${inv.customer_phone}` : ''}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-3 sm:justify-end">
+                    <div className="text-left sm:text-right">
+                      <p className="text-lg font-bold tabular-nums text-gray-900">
+                        {formatNaira(inv.total_amount)}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setSharedInvoice(inv)}
+                        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-50"
+                      >
+                        <Share2 className="h-3.5 w-3.5" />
+                        Share
+                      </button>
+
+                      {hasProof && (
+                        <button
+                          type="button"
+                          onClick={() => setReviewInvoice(inv)}
+                          className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold text-white ${
+                            inv.status === 'paid'
+                              ? 'bg-emerald-600 hover:bg-emerald-700'
+                              : 'bg-amber-500 hover:bg-amber-600'
+                          }`}
+                        >
+                          {inv.status === 'paid' ? (
+                            <>
+                              <CheckCircle2 className="h-3.5 w-3.5" />
+                              Receipt
+                            </>
+                          ) : (
+                            <>
+                              <Eye className="h-3.5 w-3.5" />
+                              Review Receipt
+                            </>
+                          )}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* Modals */}
+      {user && (
+        <CreateInvoiceModal
+          open={createOpen}
+          sellerId={user.id}
+          appSettings={appSettings}
+          onClose={() => setCreateOpen(false)}
+          onCreated={async (created) => {
+            setSharedInvoice(created)
+            await Promise.all([fetchInvoices(), refreshProfile()])
+          }}
+        />
+      )}
+
+      <UpgradeModal
+        open={upgradeOpen}
+        limit={appSettings.free_invoice_limit}
+        onClose={() => setUpgradeOpen(false)}
+      />
+
+      <ReceiptReviewModal
+        invoice={reviewInvoice}
+        onClose={() => setReviewInvoice(null)}
+        onConfirmPayment={handleConfirmPayment}
+      />
+    </div>
+  )
+}
