@@ -26,12 +26,9 @@ test.describe('Module 4: Public Checkout & Vendor Payment Verification', () => {
       await loginViaUI(vendorPage, vendorEmail, vendorPassword)
 
       // Capture initial Total Revenue Paid KPI
-      const revenueCard = vendorPage
-        .locator('div', { hasText: 'Total Revenue Paid' })
-        .filter({ has: vendorPage.locator('p.text-2xl') })
-        .first()
-      const initialRevenueText =
-        (await revenueCard.locator('p.text-2xl').textContent()) ?? '₦0.00'
+      const revenueValue = vendorPage.getByTestId('kpi-total-revenue')
+      await expect(revenueValue).toBeVisible()
+      const initialRevenueText = (await revenueValue.textContent()) ?? '₦0.00'
       const initialRevenue = parseNairaText(initialRevenueText)
 
       const customerName = `Chidinma Buyer ${Date.now()}`
@@ -40,8 +37,8 @@ test.describe('Module 4: Public Checkout & Vendor Payment Verification', () => {
       await vendorPage.getByRole('button', { name: 'Create Invoice' }).click()
       await vendorPage.getByLabel('Customer Name *').fill(customerName)
       await vendorPage.getByPlaceholder('Item #1 description').fill('Leather Sandals')
-      await vendorPage.getByLabel('Quantity').nth(0).fill('1')
-      await vendorPage.getByLabel('Unit price').nth(0).fill(String(itemPrice))
+      await vendorPage.getByLabel('Item 1 quantity').fill('1')
+      await vendorPage.getByLabel('Item 1 unit price').fill(String(itemPrice))
       await vendorPage.getByRole('button', { name: 'Generate Invoice Link' }).click()
 
       await expect(
@@ -139,8 +136,7 @@ test.describe('Module 4: Public Checkout & Vendor Payment Verification', () => {
 
       // Verify status flips to Paid & KPI Total Revenue Paid updates
       await expect(row).toContainText('Paid', { timeout: 15_000 })
-      const updatedRevenueText =
-        (await revenueCard.locator('p.text-2xl').textContent()) ?? '₦0.00'
+      const updatedRevenueText = (await revenueValue.textContent()) ?? '₦0.00'
       const updatedRevenue = parseNairaText(updatedRevenueText)
       expect(updatedRevenue).toBeGreaterThanOrEqual(initialRevenue + itemPrice)
 

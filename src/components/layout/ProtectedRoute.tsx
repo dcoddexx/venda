@@ -15,7 +15,7 @@ function FullPageLoader() {
 export function ProtectedRoute() {
   const { user, profile, loading } = useAuth()
 
-  if (loading) return <FullPageLoader />
+  if (loading || (user && !profile)) return <FullPageLoader />
   if (!user) return <Navigate to="/login" replace />
   if (profile && !profile.is_onboarded) {
     return <Navigate to="/onboarding" replace />
@@ -27,7 +27,7 @@ export function ProtectedRoute() {
 export function OnboardingRoute() {
   const { user, profile, loading } = useAuth()
 
-  if (loading) return <FullPageLoader />
+  if (loading || (user && !profile)) return <FullPageLoader />
   if (!user) return <Navigate to="/login" replace />
   if (profile?.is_onboarded) return <Navigate to="/dashboard" replace />
 
@@ -37,7 +37,7 @@ export function OnboardingRoute() {
 export function AdminRoute() {
   const { user, profile, loading } = useAuth()
 
-  if (loading) return <FullPageLoader />
+  if (loading || (user && !profile)) return <FullPageLoader />
   if (!user) return <Navigate to="/login" replace />
   if (profile && !profile.is_onboarded) {
     return <Navigate to="/onboarding" replace />
@@ -52,7 +52,7 @@ export function AdminRoute() {
 export function GuestRoute() {
   const { user, profile, loading } = useAuth()
 
-  if (loading) return <FullPageLoader />
+  if (loading || (user && !profile)) return <FullPageLoader />
   if (user) {
     if (profile && !profile.is_onboarded) {
       return <Navigate to="/onboarding" replace />

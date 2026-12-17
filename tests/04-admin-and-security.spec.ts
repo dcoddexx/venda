@@ -84,6 +84,7 @@ test.describe('Module 5: Admin Portal, Security Triggers & Global Settings', () 
     const vendorPage = await vendorCtx.newPage()
 
     let originalVat = '7.5'
+    let vatChanged = false
     let toggledPlan = false
 
     try {
@@ -94,8 +95,8 @@ test.describe('Module 5: Admin Portal, Security Triggers & Global Settings', () 
       await vendorPage.getByRole('button', { name: 'Create Invoice' }).click()
       await vendorPage.getByLabel('Customer Name *').fill(`Old VAT ${Date.now()}`)
       await vendorPage.getByPlaceholder('Item #1 description').fill('Snapshot Item')
-      await vendorPage.getByLabel('Quantity').nth(0).fill('1')
-      await vendorPage.getByLabel('Unit price').nth(0).fill('10000')
+      await vendorPage.getByLabel('Item 1 quantity').fill('1')
+      await vendorPage.getByLabel('Item 1 unit price').fill('10000')
       await vendorPage.getByRole('switch').click()
       await vendorPage.getByRole('button', { name: 'Generate Invoice Link' }).click()
       await expect(
@@ -120,11 +121,13 @@ test.describe('Module 5: Admin Portal, Security Triggers & Global Settings', () 
       // 3. Admin temporarily changes vat_rate from 7.5 to 10
       await adminPage.getByRole('button', { name: 'Overview & Settings' }).click()
       const vatInput = adminPage.getByLabel('VAT Rate (%)')
+      await expect(vatInput).toBeVisible()
       originalVat = await vatInput.inputValue()
 
       await vatInput.fill('10')
       await adminPage.getByRole('button', { name: 'Save Global Settings' }).click()
       await expect(adminPage.getByText('Global settings updated.')).toBeVisible()
+      vatChanged = true
 
       // Vendor reloads and creates a new invoice -> uses 10% VAT
       await vendorPage.reload()
@@ -133,8 +136,8 @@ test.describe('Module 5: Admin Portal, Security Triggers & Global Settings', () 
 
       await vendorPage.getByLabel('Customer Name *').fill(`New VAT ${Date.now()}`)
       await vendorPage.getByPlaceholder('Item #1 description').fill('New Rate Item')
-      await vendorPage.getByLabel('Quantity').nth(0).fill('1')
-      await vendorPage.getByLabel('Unit price').nth(0).fill('10000')
+      await vendorPage.getByLabel('Item 1 quantity').fill('1')
+      await vendorPage.getByLabel('Item 1 unit price').fill('10000')
       await vendorPage.getByRole('switch').click()
 
       // 10,000 + 10% (1,000) = ₦11,000.00
@@ -170,21 +173,29 @@ test.describe('Module 5: Admin Portal, Security Triggers & Global Settings', () 
         await expect(tierBtn).toContainText('FREE')
       }
     } finally {
-      // Restore vat_rate back to original (7.5)
-      await adminPage.goto('/admin')
-      await adminPage.getByLabel('VAT Rate (%)').fill(originalVat || '7.5')
-      await adminPage.getByRole('button', { name: 'Save Global Settings' }).click()
-      await expect(adminPage.getByText('Global settings updated.')).toBeVisible()
+      try {
+        if (vatChanged) {
+          await adminPage.goto('/admin')
+          await adminPage.getByRole('button', { name: 'Overview & Settings' }).click()
+          const vatInput = adminPage.getByLabel('VAT Rate (%)')
+          await expect(vatInput).toBeVisible()
+          await vatInput.fill(originalVat || '7.5')
+          await adminPage.getByRole('button', { name: 'Save Global Settings' }).click()
+          await expect(adminPage.getByText('Global settings updated.')).toBeVisible()
+        }
 
-      // Restore vendor plan_tier if toggled
-      if (toggledPlan) {
-        await adminPage.getByRole('button', { name: 'User Management' }).click()
-        await adminPage
-          .getByPlaceholder('Search store name, email, phone...')
-          .fill(vendorEmail)
-        const vendorRow = adminPage.locator('tr', { hasText: vendorEmail }).first()
-        const tierBtn = vendorRow.getByRole('button', { name: /FREE|PRO/i })
-        await tierBtn.click()
+        if (toggledPlan) {
+          await adminPage.goto('/admin')
+          await adminPage.getByRole('button', { name: 'User Management' }).click()
+          await adminPage
+            .getByPlaceholder('Search store name, email, phone...')
+            .fill(vendorEmail)
+          const vendorRow = adminPage.locator('tr', { hasText: vendorEmail }).first()
+          const tierBtn = vendorRow.getByRole('button', { name: /FREE|PRO/i })
+          await tierBtn.click()
+        }
+      } catch (cleanupErr) {
+        console.error('Admin test cleanup failed:', cleanupErr)
       }
 
       await adminCtx.close()

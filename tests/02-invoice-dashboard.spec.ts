@@ -21,14 +21,14 @@ test.describe('Module 3: Vendor Invoice Dashboard & Order Builder', () => {
 
     // Item 1: 2 x 10,000 = 20,000
     await page.getByPlaceholder('Item #1 description').fill('Ankara Tote Bag')
-    await page.getByLabel('Quantity').nth(0).fill('2')
-    await page.getByLabel('Unit price').nth(0).fill('10000')
+    await page.getByLabel('Item 1 quantity').fill('2')
+    await page.getByLabel('Item 1 unit price').fill('10000')
 
     // Add Item 2: 1 x 5,000 = 5,000 (Subtotal = 25,000)
     await page.getByRole('button', { name: 'Add Item' }).click()
     await page.getByPlaceholder('Item #2 description').fill('Silk Headwrap')
-    await page.getByLabel('Quantity').nth(1).fill('1')
-    await page.getByLabel('Unit price').nth(1).fill('5000')
+    await page.getByLabel('Item 2 quantity').fill('1')
+    await page.getByLabel('Item 2 unit price').fill('5000')
 
     // Delivery = 2,000, Discount = 5,000 -> Discounted subtotal = 20,000
     await page.getByLabel('Delivery Fee (₦)').fill('2000')
@@ -145,11 +145,30 @@ test.describe('Module 3: Vendor Invoice Dashboard & Order Builder', () => {
     const vendorPage = await vendorCtx.newPage()
 
     let originalLimit = '5'
+    let limitChanged = false
 
     try {
+      // Ensure vendor has at least 1 invoice first so free_invoice_limit=1 triggers UpgradeModal
+      await loginViaUI(vendorPage, vendorEmail, vendorPassword)
+      const allTab = vendorPage.getByRole('button', { name: /^All\b/i })
+      await expect(allTab).toBeVisible()
+      const allText = (await allTab.textContent()) ?? ''
+      if (allText.includes('0')) {
+        await vendorPage.getByRole('button', { name: 'Create Invoice' }).click()
+        await vendorPage.getByLabel('Customer Name *').fill(`Limit Seed ${Date.now()}`)
+        await vendorPage.getByPlaceholder('Item #1 description').fill('Seed Item')
+        await vendorPage.getByLabel('Item 1 quantity').fill('1')
+        await vendorPage.getByLabel('Item 1 unit price').fill('1000')
+        await vendorPage.getByRole('button', { name: 'Generate Invoice Link' }).click()
+        await expect(
+          vendorPage.getByRole('heading', { name: /Invoice #[A-Z0-9]+ Ready to Share/i })
+        ).toBeVisible({ timeout: 20_000 })
+      }
+
       // Admin temporarily sets free_invoice_limit = 1
       await loginViaUI(adminPage, adminEmail, adminPassword)
       await adminPage.goto('/admin')
+      await adminPage.getByRole('button', { name: 'Overview & Settings' }).click()
       const limitInput = adminPage.getByLabel('Free Invoice Limit')
       await expect(limitInput).toBeVisible()
       originalLimit = await limitInput.inputValue()
@@ -157,9 +176,10 @@ test.describe('Module 3: Vendor Invoice Dashboard & Order Builder', () => {
       await limitInput.fill('1')
       await adminPage.getByRole('button', { name: 'Save Global Settings' }).click()
       await expect(adminPage.getByText('Global settings updated.')).toBeVisible()
+      limitChanged = true
 
-      // Vendor attempts to create an invoice while already at >= 1 invoice
-      await loginViaUI(vendorPage, vendorEmail, vendorPassword)
+      // Vendor reloads so updated appSettings take effect, then clicks Create Invoice
+      await vendorPage.reload()
       await vendorPage.getByRole('button', { name: 'Create Invoice' }).click()
 
       await expect(
@@ -171,11 +191,17 @@ test.describe('Module 3: Vendor Invoice Dashboard & Order Builder', () => {
 
       await vendorPage.getByRole('button', { name: 'Maybe Later' }).click()
     } finally {
-      // Restore original free_invoice_limit
-      await adminPage.goto('/admin')
-      await adminPage.getByLabel('Free Invoice Limit').fill(originalLimit || '5')
-      await adminPage.getByRole('button', { name: 'Save Global Settings' }).click()
-      await expect(adminPage.getByText('Global settings updated.')).toBeVisible()
+      if (limitChanged) {
+        try {
+          await adminPage.goto('/admin')
+          await adminPage.getByRole('button', { name: 'Overview & Settings' }).click()
+          await adminPage.getByLabel('Free Invoice Limit').fill(originalLimit || '5')
+          await adminPage.getByRole('button', { name: 'Save Global Settings' }).click()
+          await expect(adminPage.getByText('Global settings updated.')).toBeVisible()
+        } catch (cleanupErr) {
+          console.error('Failed to restore free_invoice_limit:', cleanupErr)
+        }
+      }
 
       await adminCtx.close()
       await vendorCtx.close()

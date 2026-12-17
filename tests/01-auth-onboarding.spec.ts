@@ -69,7 +69,9 @@ test.describe('Module 1 & 2: Auth, Password Criteria, Onboarding & Navbar Presen
     const { vendorEmail, vendorPassword } = getTestCredentials()
     await loginViaUI(page, vendorEmail, vendorPassword)
 
-    await page.getByRole('link', { name: 'Settings' }).click()
+    const settingsLink = page.getByRole('link', { name: 'Settings' })
+    await expect(settingsLink).toBeVisible()
+    await settingsLink.click()
     await expect(page).toHaveURL(/\/settings/)
 
     const fileInput = page.getByLabel(/Upload logo|Change logo/i)

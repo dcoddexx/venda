@@ -252,7 +252,11 @@ export function CreateInvoiceModal({
                   className="grid grid-cols-12 items-center gap-2 rounded-xl border border-gray-200 bg-gray-50/70 p-2.5"
                 >
                   <div className="col-span-12 sm:col-span-6">
+                    <label htmlFor={`item-desc-${idx}`} className="sr-only">
+                      {`Item ${idx + 1} description`}
+                    </label>
                     <input
+                      id={`item-desc-${idx}`}
                       type="text"
                       required
                       value={item.description}
@@ -262,19 +266,27 @@ export function CreateInvoiceModal({
                     />
                   </div>
                   <div className="col-span-4 sm:col-span-2">
+                    <label htmlFor={`item-qty-${idx}`} className="sr-only">
+                      {`Item ${idx + 1} quantity`}
+                    </label>
                     <input
+                      id={`item-qty-${idx}`}
                       type="number"
                       min={1}
                       required
                       value={item.quantity}
                       onChange={(e) => updateItem(item.key, 'quantity', Number(e.target.value))}
                       placeholder="Qty"
-                      aria-label="Quantity"
+                      aria-label={`Item ${idx + 1} quantity`}
                       className="w-full rounded-lg border border-gray-300 bg-white px-2.5 py-2 text-sm text-gray-900 focus:border-indigo-600 focus:outline-none"
                     />
                   </div>
                   <div className="col-span-6 sm:col-span-3">
+                    <label htmlFor={`item-price-${idx}`} className="sr-only">
+                      {`Item ${idx + 1} unit price`}
+                    </label>
                     <input
+                      id={`item-price-${idx}`}
                       type="number"
                       min={0}
                       step="0.01"
@@ -282,7 +294,7 @@ export function CreateInvoiceModal({
                       value={item.unit_price}
                       onChange={(e) => updateItem(item.key, 'unit_price', e.target.value)}
                       placeholder="₦ Price"
-                      aria-label="Unit price"
+                      aria-label={`Item ${idx + 1} unit price`}
                       className="w-full rounded-lg border border-gray-300 bg-white px-2.5 py-2 text-sm text-gray-900 focus:border-indigo-600 focus:outline-none"
                     />
                   </div>

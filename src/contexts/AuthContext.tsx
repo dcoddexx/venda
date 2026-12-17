@@ -21,6 +21,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<Profile | null>(null)
   const [appSettings, setAppSettings] = useState<AppSettings>(DEFAULT_SETTINGS)
   const [loading, setLoading] = useState(true)
+  const [profileLoading, setProfileLoading] = useState(false)
 
   const fetchProfile = useCallback(async (userId: string): Promise<Profile | null> => {
     const { data, error } = await supabase
@@ -94,9 +95,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setSession(nextSession)
         setUser(nextSession?.user ?? null)
         if (nextSession?.user) {
-          void fetchProfile(nextSession.user.id)
+          setProfileLoading(true)
+          void fetchProfile(nextSession.user.id).finally(() => {
+            if (mounted) setProfileLoading(false)
+          })
         } else {
           setProfile(null)
+          setProfileLoading(false)
         }
       }
     )
@@ -127,7 +132,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         user,
         profile,
         appSettings,
-        loading,
+        loading: loading || profileLoading,
         refreshProfile,
         refreshSettings,
         signOut,

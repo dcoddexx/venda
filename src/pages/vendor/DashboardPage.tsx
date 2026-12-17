@@ -190,7 +190,10 @@ export function DashboardPage() {
 
       {/* KPI Summary Cards */}
       <div className="mt-6 grid gap-4 sm:grid-cols-3">
-        <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-xs">
+        <div
+          data-testid="kpi-total-revenue-card"
+          className="rounded-2xl border border-gray-200 bg-white p-5 shadow-xs"
+        >
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold uppercase tracking-wider text-gray-500">
               Total Revenue Paid
@@ -199,12 +202,18 @@ export function DashboardPage() {
               <TrendingUp className="h-4 w-4" />
             </div>
           </div>
-          <p className="mt-3 text-2xl font-bold tabular-nums text-gray-900">
+          <p
+            data-testid="kpi-total-revenue"
+            className="mt-3 text-2xl font-bold tabular-nums text-gray-900"
+          >
             {formatNaira(metrics.totalPaid)}
           </p>
         </div>
 
-        <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-xs">
+        <div
+          data-testid="kpi-pending-receipts-card"
+          className="rounded-2xl border border-gray-200 bg-white p-5 shadow-xs"
+        >
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold uppercase tracking-wider text-gray-500">
               Pending Receipts
@@ -213,12 +222,18 @@ export function DashboardPage() {
               <Receipt className="h-4 w-4" />
             </div>
           </div>
-          <p className="mt-3 text-2xl font-bold tabular-nums text-gray-900">
+          <p
+            data-testid="kpi-pending-receipts"
+            className="mt-3 text-2xl font-bold tabular-nums text-gray-900"
+          >
             {metrics.pendingReceipts}
           </p>
         </div>
 
-        <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-xs">
+        <div
+          data-testid="kpi-unpaid-orders-card"
+          className="rounded-2xl border border-gray-200 bg-white p-5 shadow-xs"
+        >
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold uppercase tracking-wider text-gray-500">
               Unpaid Orders
@@ -227,7 +242,10 @@ export function DashboardPage() {
               <Clock className="h-4 w-4" />
             </div>
           </div>
-          <p className="mt-3 text-2xl font-bold tabular-nums text-gray-900">
+          <p
+            data-testid="kpi-unpaid-orders"
+            className="mt-3 text-2xl font-bold tabular-nums text-gray-900"
+          >
             {metrics.unpaidOrders}
           </p>
         </div>

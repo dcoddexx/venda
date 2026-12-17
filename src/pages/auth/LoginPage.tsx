@@ -34,10 +34,10 @@ export function LoginPage() {
           .eq('id', data.user.id)
           .maybeSingle()
 
-        if (profile && !profile.is_onboarded) {
-          navigate('/onboarding', { replace: true })
-        } else {
-          navigate('/dashboard', { replace: true })
+        if (profile) {
+          navigate(profile.is_onboarded ? '/dashboard' : '/onboarding', {
+            replace: true,
+          })
         }
       }
     } catch {
