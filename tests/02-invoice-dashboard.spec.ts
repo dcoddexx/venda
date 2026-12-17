@@ -76,15 +76,45 @@ test.describe('Module 3: Vendor Invoice Dashboard & Order Builder', () => {
     expect(decodedWa).toContain(clipboardText)
 
     // Verify invoice appears in Dashboard list with matching total
-    const invoiceRow = page.locator('div', { hasText: customerName }).first()
+    const shortCode = clipboardText.split('/i/')[1]
+    const invoiceRow = page.getByTestId(`invoice-row-${shortCode}`)
     await expect(invoiceRow).toBeVisible()
     await expect(invoiceRow).toContainText(`₦${formattedExpectedTotal}`)
 
-    // Verify public checkout link displays matching total & math
-    const shortCode = clipboardText.split('/i/')[1]
+    // Reload /dashboard and verify permanent row link actions persist
+    await page.reload()
+    const persistedRow = page.getByTestId(`invoice-row-${shortCode}`)
+    await expect(persistedRow).toBeVisible({ timeout: 15_000 })
+    await expect(
+      persistedRow.getByRole('button', { name: `Copy link for ${shortCode}` })
+    ).toBeVisible()
+    await expect(
+      persistedRow.getByRole('link', { name: `WhatsApp share ${shortCode}` })
+    ).toBeVisible()
+    await expect(
+      persistedRow.getByRole('link', { name: `Open link for ${shortCode}` })
+    ).toBeVisible()
+
+    // Edit the unpaid invoice while keeping the same short_code
+    await persistedRow.getByRole('button', { name: `Edit invoice ${shortCode}` }).click()
+    await expect(
+      page.getByRole('heading', { name: `Edit Order Invoice #${shortCode}` })
+    ).toBeVisible()
+    await page.getByLabel('Delivery Fee (₦)').fill('3500')
+    await page.getByRole('button', { name: 'Save Invoice Changes' }).click()
+    await expect(persistedRow).toContainText('Updated', { timeout: 15_000 })
+
+    const updatedExpectedTotal = 20_000 + 3_500 + expectedVat
+    const formattedUpdatedTotal = new Intl.NumberFormat('en-NG', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(updatedExpectedTotal)
+
+    // Verify public checkout link displays updated total & Updated badge
     await page.goto(`/i/${shortCode}`)
     await expect(page.getByText(customerName)).toBeVisible({ timeout: 15_000 })
-    await expect(page.getByText(`₦${formattedExpectedTotal}`).first()).toBeVisible()
+    await expect(page.getByText(`₦${formattedUpdatedTotal}`).first()).toBeVisible()
+    await expect(page.getByTestId('invoice-updated-badge')).toBeVisible()
   })
 
   test('hard reload works cleanly on /dashboard, /settings, /i/:shortCode, /reset-password, and /admin without 404s', async ({

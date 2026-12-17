@@ -62,3 +62,8 @@ export function computeExpiryIso(hours: string): string | null {
   const ms = Number(hours) * 60 * 60 * 1000
   return new Date(Date.now() + ms).toISOString()
 }
+
+export function buildCheckoutUrl(shortCode: string): string {
+  const origin = window.location.origin.replace(/\/+$/, '')
+  return `${origin}/i/${shortCode.trim()}`
+}

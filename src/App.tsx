@@ -1,12 +1,15 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { MotionConfig } from 'motion/react'
 import { AuthProvider } from './contexts/AuthContext'
 import { Navbar } from './components/layout/Navbar'
+import { RouteRobotsManager } from './components/layout/RouteRobotsManager'
 import {
   AdminRoute,
   GuestRoute,
   OnboardingRoute,
   ProtectedRoute,
 } from './components/layout/ProtectedRoute'
+import { HomePage } from './pages/HomePage'
 import { LoginPage } from './pages/auth/LoginPage'
 import { RegisterPage } from './pages/auth/RegisterPage'
 import { ForgotPasswordPage } from './pages/auth/ForgotPasswordPage'
@@ -19,47 +22,52 @@ import { AdminPortalPage } from './pages/admin/AdminPortalPage'
 
 export function App() {
   return (
-    <BrowserRouter>
-      <AuthProvider>
-        <div className="min-h-screen bg-gray-50 text-gray-900">
-          <Navbar />
-          <main>
-            <Routes>
-              {/* Public Checkout Link */}
-              <Route path="/i/:shortCode" element={<PublicCheckoutPage />} />
-              <Route path="/reset-password" element={<ResetPasswordPage />} />
+    <MotionConfig reducedMotion="user">
+      <BrowserRouter>
+        <RouteRobotsManager />
+        <AuthProvider>
+          <div className="min-h-screen bg-gray-50 text-gray-900">
+            <Navbar />
+            <main>
+              <Routes>
+                {/* Public Home Page */}
+                <Route path="/" element={<HomePage />} />
 
-              {/* Guest Auth Routes */}
-              <Route element={<GuestRoute />}>
-                <Route path="/login" element={<LoginPage />} />
-                <Route path="/register" element={<RegisterPage />} />
-                <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-              </Route>
+                {/* Public Checkout Link */}
+                <Route path="/i/:shortCode" element={<PublicCheckoutPage />} />
+                <Route path="/reset-password" element={<ResetPasswordPage />} />
 
-              {/* Onboarding Route */}
-              <Route element={<OnboardingRoute />}>
-                <Route path="/onboarding" element={<OnboardingPage />} />
-              </Route>
+                {/* Guest Auth Routes */}
+                <Route element={<GuestRoute />}>
+                  <Route path="/login" element={<LoginPage />} />
+                  <Route path="/register" element={<RegisterPage />} />
+                  <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+                </Route>
 
-              {/* Authenticated & Onboarded Vendor Routes */}
-              <Route element={<ProtectedRoute />}>
-                <Route path="/dashboard" element={<DashboardPage />} />
-                <Route path="/settings" element={<SettingsPage />} />
-              </Route>
+                {/* Onboarding Route */}
+                <Route element={<OnboardingRoute />}>
+                  <Route path="/onboarding" element={<OnboardingPage />} />
+                </Route>
 
-              {/* Admin-Only Route */}
-              <Route element={<AdminRoute />}>
-                <Route path="/admin" element={<AdminPortalPage />} />
-              </Route>
+                {/* Authenticated & Onboarded Vendor Routes */}
+                <Route element={<ProtectedRoute />}>
+                  <Route path="/dashboard" element={<DashboardPage />} />
+                  <Route path="/settings" element={<SettingsPage />} />
+                </Route>
 
-              {/* Default & Fallback */}
-              <Route path="/" element={<Navigate to="/dashboard" replace />} />
-              <Route path="*" element={<Navigate to="/dashboard" replace />} />
-            </Routes>
-          </main>
-        </div>
-      </AuthProvider>
-    </BrowserRouter>
+                {/* Admin-Only Route */}
+                <Route element={<AdminRoute />}>
+                  <Route path="/admin" element={<AdminPortalPage />} />
+                </Route>
+
+                {/* Fallback */}
+                <Route path="*" element={<Navigate to="/" replace />} />
+              </Routes>
+            </main>
+          </div>
+        </AuthProvider>
+      </BrowserRouter>
+    </MotionConfig>
   )
 }
 

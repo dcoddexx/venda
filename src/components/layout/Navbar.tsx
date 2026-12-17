@@ -19,8 +19,8 @@ export function Navbar() {
   const navigate = useNavigate()
   const [mobileOpen, setMobileOpen] = useState(false)
 
-  // Public checkout route uses a minimal, distraction-free header
-  if (location.pathname.startsWith('/i/')) {
+  // Home page and public checkout route use their own dedicated headers
+  if (location.pathname === '/' || location.pathname.startsWith('/i/')) {
     return null
   }
 

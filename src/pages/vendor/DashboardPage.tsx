@@ -1,9 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
+  Check,
   CheckCircle2,
   Clock,
+  Copy,
+  ExternalLink,
   Eye,
   FileText,
+  MessageCircle,
+  Pencil,
   Plus,
   Receipt,
   Share2,
@@ -11,7 +16,7 @@ import {
 } from 'lucide-react'
 import { useAuth } from '../../hooks/useAuth'
 import { supabase } from '../../lib/supabase'
-import { formatNaira, formatShortDate } from '../../lib/format'
+import { buildCheckoutUrl, formatNaira, formatShortDate } from '../../lib/format'
 import type { Invoice, InvoiceStatus } from '../../types/database'
 import { CreateInvoiceModal } from '../../components/invoices/CreateInvoiceModal'
 import { CopySharePanel } from '../../components/invoices/CopySharePanel'
@@ -49,9 +54,11 @@ export function DashboardPage() {
   const [activeTab, setActiveTab] = useState<TabFilter>('all')
 
   const [createOpen, setCreateOpen] = useState(false)
+  const [editingInvoice, setEditingInvoice] = useState<Invoice | null>(null)
   const [upgradeOpen, setUpgradeOpen] = useState(false)
   const [sharedInvoice, setSharedInvoice] = useState<Invoice | null>(null)
   const [reviewInvoice, setReviewInvoice] = useState<Invoice | null>(null)
+  const [copiedId, setCopiedId] = useState<string | null>(null)
 
   const userId = user?.id
 
@@ -115,7 +122,37 @@ export function DashboardPage() {
       setUpgradeOpen(true)
       return
     }
+    setEditingInvoice(null)
     setCreateOpen(true)
+  }
+
+  const handleCopyRowLink = async (inv: Invoice) => {
+    const url = buildCheckoutUrl(inv.short_code)
+    try {
+      await navigator.clipboard.writeText(url)
+    } catch {
+      const input = document.createElement('input')
+      input.value = url
+      document.body.appendChild(input)
+      input.select()
+      document.execCommand('copy')
+      document.body.removeChild(input)
+    }
+    setCopiedId(inv.id)
+    setTimeout(() => setCopiedId((prev) => (prev === inv.id ? null : prev)), 2000)
+  }
+
+  const buildRowWhatsAppHref = (inv: Invoice) => {
+    const url = buildCheckoutUrl(inv.short_code)
+    const message = [
+      `Hello ${inv.customer_name},`,
+      `Here is your order invoice from *${profile?.business_name || 'Venda Store'}* (#${inv.short_code}):`,
+      `*Total Due: ${formatNaira(inv.total_amount)}*`,
+      '',
+      'View invoice, bank details & upload receipt here:',
+      url,
+    ].join('\n')
+    return `https://wa.me/?text=${encodeURIComponent(message)}`
   }
 
   const handleConfirmPayment = async (invoice: Invoice) => {
@@ -311,10 +348,14 @@ export function DashboardPage() {
             {filteredInvoices.map((inv) => {
               const badge = STATUS_BADGES[inv.status] ?? STATUS_BADGES.unpaid
               const hasProof = (inv.payment_proofs?.length ?? 0) > 0
+              const isEditable = inv.status === 'unpaid' && !hasProof
+              const isUpdated = (inv.revision ?? 1) > 1 || Boolean(inv.last_edited_at)
+              const checkoutUrl = buildCheckoutUrl(inv.short_code)
 
               return (
                 <div
                   key={inv.id}
+                  data-testid={`invoice-row-${inv.short_code}`}
                   className="flex flex-col justify-between gap-4 rounded-2xl border border-gray-200 bg-white p-4 shadow-xs transition hover:border-gray-300 sm:flex-row sm:items-center sm:p-5"
                 >
                   <div className="min-w-0 flex-1">
@@ -327,6 +368,11 @@ export function DashboardPage() {
                       >
                         {badge.label}
                       </span>
+                      {isUpdated && (
+                        <span className="inline-flex items-center rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700">
+                          Updated
+                        </span>
+                      )}
                       <span className="text-xs text-gray-400">
                         {formatShortDate(inv.created_at)}
                       </span>
@@ -348,11 +394,71 @@ export function DashboardPage() {
                       </p>
                     </div>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => void handleCopyRowLink(inv)}
+                        className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-50"
+                        aria-label={`Copy link for ${inv.short_code}`}
+                      >
+                        {copiedId === inv.id ? (
+                          <>
+                            <Check className="h-3.5 w-3.5 text-emerald-600" />
+                            <span className="text-emerald-700">Copied</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="h-3.5 w-3.5" />
+                            Copy Link
+                          </>
+                        )}
+                      </button>
+
+                      <a
+                        href={buildRowWhatsAppHref(inv)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100"
+                        aria-label={`WhatsApp share ${inv.short_code}`}
+                      >
+                        <MessageCircle className="h-3.5 w-3.5" />
+                        WhatsApp
+                      </a>
+
+                      <a
+                        href={checkoutUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-50"
+                        aria-label={`Open link for ${inv.short_code}`}
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" />
+                        Open
+                      </a>
+
+                      <button
+                        type="button"
+                        disabled={!isEditable}
+                        title={
+                          isEditable
+                            ? 'Edit unpaid invoice'
+                            : 'Locked after receipt upload or payment'
+                        }
+                        onClick={() => {
+                          setEditingInvoice(inv)
+                          setCreateOpen(true)
+                        }}
+                        className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-45"
+                        aria-label={`Edit invoice ${inv.short_code}`}
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                        Edit
+                      </button>
+
                       <button
                         type="button"
                         onClick={() => setSharedInvoice(inv)}
-                        className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-50"
+                        className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-50"
                       >
                         <Share2 className="h-3.5 w-3.5" />
                         Share
@@ -362,7 +468,7 @@ export function DashboardPage() {
                         <button
                           type="button"
                           onClick={() => setReviewInvoice(inv)}
-                          className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold text-white ${
+                          className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold text-white ${
                             inv.status === 'paid'
                               ? 'bg-emerald-600 hover:bg-emerald-700'
                               : 'bg-amber-500 hover:bg-amber-600'
@@ -393,12 +499,18 @@ export function DashboardPage() {
       {/* Modals */}
       {user && (
         <CreateInvoiceModal
+          key={editingInvoice?.id ?? (createOpen ? 'new' : 'closed')}
           open={createOpen}
           sellerId={user.id}
           appSettings={appSettings}
-          onClose={() => setCreateOpen(false)}
-          onCreated={async (created) => {
-            setSharedInvoice(created)
+          editingInvoice={editingInvoice}
+          onClose={() => {
+            setCreateOpen(false)
+            setEditingInvoice(null)
+          }}
+          onCreated={async (savedInvoice) => {
+            setSharedInvoice(savedInvoice)
+            setEditingInvoice(null)
             await Promise.all([fetchInvoices(), refreshProfile()])
           }}
         />

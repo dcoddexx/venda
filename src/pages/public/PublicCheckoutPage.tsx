@@ -28,6 +28,7 @@ export function PublicCheckoutPage() {
   const [invoice, setInvoice] = useState<PublicInvoicePayload | null>(null)
   const [loading, setLoading] = useState(true)
   const [notFound, setNotFound] = useState(false)
+  const [loadError, setLoadError] = useState<string | null>(null)
 
   const [copiedAcct, setCopiedAcct] = useState(false)
   const [senderName, setSenderName] = useState('')
@@ -39,14 +40,27 @@ export function PublicCheckoutPage() {
   const [computedExpired, setComputedExpired] = useState(false)
 
   const loadInvoice = useCallback(async () => {
-    if (!shortCode) return
+    const cleanCode = shortCode?.trim()
+    if (!cleanCode) {
+      setNotFound(true)
+      setLoading(false)
+      return
+    }
+
+    setLoadError(null)
+    setNotFound(false)
 
     try {
       const { data, error } = await supabase.rpc('get_public_invoice', {
-        p_short_code: shortCode,
+        p_short_code: cleanCode,
       })
 
-      if (error || !data) {
+      if (error) {
+        setLoadError('Unable to load this invoice right now. Please check your connection and try again.')
+        return
+      }
+
+      if (!data) {
         setNotFound(true)
         return
       }
@@ -68,7 +82,7 @@ export function PublicCheckoutPage() {
         setSubmitted(true)
       }
     } catch {
-      setNotFound(true)
+      setLoadError('Network error while loading invoice. Please tap Retry.')
     } finally {
       setLoading(false)
     }
@@ -148,11 +162,16 @@ export function PublicCheckoutPage() {
       const { data: urlData } = supabase.storage.from('receipts').getPublicUrl(filePath)
       const receiptUrl = urlData.publicUrl
 
-      const { error: rpcError } = await supabase.rpc('submit_payment_proof', {
-        p_short_code: shortCode,
+      const rpcArgs: Record<string, unknown> = {
+        p_short_code: shortCode.trim(),
         p_sender_name: senderName.trim(),
         p_receipt_url: receiptUrl,
-      })
+      }
+      if (typeof invoice.revision === 'number') {
+        rpcArgs.p_expected_revision = invoice.revision
+      }
+
+      const { error: rpcError } = await supabase.rpc('submit_payment_proof', rpcArgs)
 
       if (rpcError) {
         throw new Error(rpcError.message)
@@ -173,6 +192,28 @@ export function PublicCheckoutPage() {
         <div className="flex flex-col items-center gap-3">
           <div className="h-9 w-9 animate-spin rounded-full border-4 border-indigo-200 border-t-indigo-600" />
           <p className="text-sm font-medium text-gray-500">Loading invoice...</p>
+        </div>
+      </div>
+    )
+  }
+
+  if (loadError) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-gray-50 px-4">
+        <div className="w-full max-w-md rounded-2xl border border-gray-200 bg-white p-8 text-center shadow-sm">
+          <AlertTriangle className="mx-auto h-10 w-10 text-amber-500" />
+          <h1 className="mt-4 text-xl font-bold text-gray-900">Connection Issue</h1>
+          <p className="mt-2 text-sm text-gray-600">{loadError}</p>
+          <button
+            type="button"
+            onClick={() => {
+              setLoading(true)
+              void loadInvoice()
+            }}
+            className="mt-5 inline-flex min-h-[44px] items-center justify-center rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700"
+          >
+            Try Again
+          </button>
         </div>
       </div>
     )
@@ -256,9 +297,19 @@ export function PublicCheckoutPage() {
             </span>
           </div>
 
-          <div className="mt-4 border-t border-gray-100 pt-3 text-xs text-gray-500">
-            Billed to:{' '}
-            <span className="font-semibold text-gray-900">{invoice.customer_name}</span>
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 pt-3 text-xs text-gray-500">
+            <div>
+              Billed to:{' '}
+              <span className="font-semibold text-gray-900">{invoice.customer_name}</span>
+            </div>
+            {((invoice.revision ?? 1) > 1 || invoice.last_edited_at) && (
+              <span
+                data-testid="invoice-updated-badge"
+                className="inline-flex items-center rounded-full bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-700"
+              >
+                Updated {invoice.last_edited_at ? formatDateTime(invoice.last_edited_at) : `Rev ${invoice.revision}`}
+              </span>
+            )}
           </div>
         </div>
 

@@ -115,11 +115,14 @@ test.describe('Module 4: Public Checkout & Vendor Payment Verification', () => {
       ).toBeVisible({ timeout: 20_000 })
       await expect(buyerPage.getByText('Pending Review')).toBeVisible()
 
-      // 5. Vendor refreshes dashboard, sees Receipt Uploaded, opens ReceiptReviewModal, confirms payment
+      // 5. Vendor refreshes dashboard, sees Receipt Uploaded, Edit is disabled, opens ReceiptReviewModal, confirms payment
       await vendorPage.reload()
-      const row = vendorPage.locator('div', { hasText: customerName }).first()
+      const row = vendorPage.getByTestId(`invoice-row-${shortCode}`)
       await expect(row).toBeVisible({ timeout: 15_000 })
       await expect(row).toContainText('Receipt Uploaded')
+      await expect(
+        row.getByRole('button', { name: `Edit invoice ${shortCode}` })
+      ).toBeDisabled()
 
       await row.getByRole('button', { name: 'Review Receipt' }).click()
       await expect(
@@ -134,8 +137,11 @@ test.describe('Module 4: Public Checkout & Vendor Payment Verification', () => {
 
       await vendorPage.getByRole('button', { name: 'Confirm Payment' }).click()
 
-      // Verify status flips to Paid & KPI Total Revenue Paid updates
+      // Verify status flips to Paid, Edit remains disabled, & KPI Total Revenue Paid updates
       await expect(row).toContainText('Paid', { timeout: 15_000 })
+      await expect(
+        row.getByRole('button', { name: `Edit invoice ${shortCode}` })
+      ).toBeDisabled()
       const updatedRevenueText = (await revenueValue.textContent()) ?? '₦0.00'
       const updatedRevenue = parseNairaText(updatedRevenueText)
       expect(updatedRevenue).toBeGreaterThanOrEqual(initialRevenue + itemPrice)

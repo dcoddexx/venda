@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Check, Copy, ExternalLink, MessageCircle, Share2 } from 'lucide-react'
-import { formatNaira } from '../../lib/format'
+import { buildCheckoutUrl, formatNaira } from '../../lib/format'
 import type { Invoice } from '../../types/database'
 
 interface CopySharePanelProps {
@@ -12,14 +12,14 @@ interface CopySharePanelProps {
 export function CopySharePanel({ invoice, businessName, onClose }: CopySharePanelProps) {
   const [copied, setCopied] = useState(false)
 
-  const checkoutUrl = `${window.location.origin}/i/${invoice.short_code}`
+  const checkoutUrl = buildCheckoutUrl(invoice.short_code)
 
   const itemsSummary =
     invoice.invoice_items && invoice.invoice_items.length > 0
       ? invoice.invoice_items
           .map(
             (item) =>
-              `• ${item.description} (x${item.quantity}) — ${formatNaira(item.line_total)}`
+              `- ${item.description} (x${item.quantity}): ${formatNaira(item.line_total)}`
           )
           .join('\n')
       : ''

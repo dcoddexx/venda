@@ -60,6 +60,9 @@ export interface Invoice {
   notes: string | null
   expires_at: string | null
   created_at: string
+  revision?: number
+  last_edited_at?: string | null
+  updated_at?: string | null
   invoice_items?: InvoiceItem[]
   payment_proofs?: PaymentProof[]
 }
@@ -90,6 +93,8 @@ export interface PublicInvoicePayload {
   notes: string | null
   expires_at: string | null
   created_at: string
+  revision?: number
+  last_edited_at?: string | null
   is_expired: boolean
   seller: {
     business_name: string | null
