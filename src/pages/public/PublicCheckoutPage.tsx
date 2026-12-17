@@ -20,6 +20,7 @@ import {
   normalizeWhatsAppNumber,
 } from '../../lib/format'
 import type { PublicInvoicePayload } from '../../types/database'
+import { LoadingOverlay } from '../../components/ui/FullScreenLoader'
 
 const MAX_RECEIPT_BYTES = 2 * 1024 * 1024 // 2MB
 
@@ -187,14 +188,7 @@ export function PublicCheckoutPage() {
   }
 
   if (loading) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-gray-50 px-4">
-        <div className="flex flex-col items-center gap-3">
-          <div className="h-9 w-9 animate-spin rounded-full border-4 border-indigo-200 border-t-indigo-600" />
-          <p className="text-sm font-medium text-gray-500">Loading invoice...</p>
-        </div>
-      </div>
-    )
+    return <LoadingOverlay open message="Loading invoice..." />
   }
 
   if (loadError) {
@@ -245,6 +239,7 @@ export function PublicCheckoutPage() {
 
   return (
     <div className="min-h-screen bg-gray-50 px-4 py-6 sm:py-10">
+      <LoadingOverlay open={submitting} message="Uploading payment proof..." />
       <div className="mx-auto max-w-md space-y-4">
         {/* Vendor Branding Header */}
         <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-xs">

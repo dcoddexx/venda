@@ -4,6 +4,7 @@ import { Eye, EyeOff, Lock, Mail, ArrowRight, CheckCircle2 } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import { PasswordCriteria } from '../../components/auth/PasswordCriteria'
 import { validatePassword } from '../../lib/password'
+import { LoadingOverlay } from '../../components/ui/FullScreenLoader'
 
 export function RegisterPage() {
   const navigate = useNavigate()
@@ -85,6 +86,7 @@ export function RegisterPage() {
 
   return (
     <div className="flex min-h-[calc(100vh-4rem)] items-center justify-center px-4 py-10">
+      <LoadingOverlay open={submitting} message="Creating your account..." />
       <div className="w-full max-w-md rounded-2xl border border-gray-200 bg-white p-6 shadow-sm sm:p-8">
         <div className="mb-6 text-center">
           <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-indigo-600 text-lg font-bold text-white shadow-sm">

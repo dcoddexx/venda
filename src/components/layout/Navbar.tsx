@@ -13,6 +13,7 @@ import { useAuth } from '../../hooks/useAuth'
 import { usePresence } from '../../hooks/usePresence'
 import { getInitials } from '../../lib/format'
 import { NotificationBell } from './NotificationBell'
+import { LoadingOverlay } from '../ui/FullScreenLoader'
 
 export function Navbar() {
   const { user, profile, signOut } = useAuth()
@@ -20,16 +21,31 @@ export function Navbar() {
   const location = useLocation()
   const navigate = useNavigate()
   const [mobileOpen, setMobileOpen] = useState(false)
+  const [signingOut, setSigningOut] = useState(false)
 
-  // Home page and public checkout route use their own dedicated headers
-  if (location.pathname === '/' || location.pathname.startsWith('/i/')) {
+  const PUBLIC_PATHS = new Set([
+    '/',
+    '/pricing',
+    '/about',
+    '/contact',
+    '/privacy',
+    '/terms',
+  ])
+
+  // Public pages and public checkout route use their own dedicated headers
+  if (PUBLIC_PATHS.has(location.pathname) || location.pathname.startsWith('/i/')) {
     return null
   }
 
   const handleSignOut = async () => {
     setMobileOpen(false)
-    await signOut()
-    navigate('/login', { replace: true })
+    setSigningOut(true)
+    try {
+      await signOut()
+      navigate('/login', { replace: true })
+    } finally {
+      setSigningOut(false)
+    }
   }
 
   const navLinkClass = (path: string) => {
@@ -43,6 +59,7 @@ export function Navbar() {
 
   return (
     <header className="sticky top-0 z-30 border-b border-gray-200 bg-white/95 backdrop-blur-xs">
+      <LoadingOverlay open={signingOut} message="Signing out..." />
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
         <Link
           to={user ? '/dashboard' : '/login'}
@@ -83,7 +100,10 @@ export function Navbar() {
             )}
 
             <div className="flex items-center gap-2.5 md:border-l md:border-gray-200 md:pl-4">
-              <NotificationBell userId={user.id} />
+              <NotificationBell
+                userId={user.id}
+                isAdmin={profile?.role === 'admin'}
+              />
 
               <div className="flex items-center gap-2.5">
                 <div className="relative">

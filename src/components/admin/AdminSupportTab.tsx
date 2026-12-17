@@ -7,18 +7,22 @@ import type { SupportTicket, TicketMessage, TicketStatus } from '../../types/dat
 interface AdminSupportTabProps {
   adminId: string | undefined
   tickets: SupportTicket[]
+  initialTicketId?: string | null
   onReload: () => Promise<void>
 }
 
 const STATUS_OPTIONS: TicketStatus[] = ['open', 'in_progress', 'resolved', 'closed']
+let adminTicketChannelSeq = 0
 
 export function AdminSupportTab({
   adminId,
   tickets,
+  initialTicketId = null,
   onReload,
 }: AdminSupportTabProps) {
   const [statusFilter, setStatusFilter] = useState<'all' | TicketStatus>('all')
-  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [manualSelectedId, setManualSelectedId] = useState<string | null>(null)
+  const selectedId = manualSelectedId ?? initialTicketId
   const [messages, setMessages] = useState<TicketMessage[]>([])
   const [replyBody, setReplyBody] = useState('')
   const [sending, setSending] = useState(false)
@@ -37,10 +41,46 @@ export function AdminSupportTab({
 
   useEffect(() => {
     if (!selectedId) return
+    let cancelled = false
+
     const run = async () => {
       await fetchThread(selectedId)
     }
     void run()
+
+    let channel: ReturnType<typeof supabase.channel> | null = null
+    try {
+      const instanceId = `${++adminTicketChannelSeq}-${crypto.randomUUID()}`
+      channel = supabase
+        .channel(`admin-ticket-thread-${selectedId}-${instanceId}`)
+        .on(
+          'postgres_changes',
+          {
+            event: 'INSERT',
+            schema: 'public',
+            table: 'ticket_messages',
+            filter: `ticket_id=eq.${selectedId}`,
+          },
+          (payload) => {
+            if (cancelled) return
+            const next = payload.new as TicketMessage
+            setMessages((prev) => {
+              if (prev.some((m) => m.id === next.id)) return prev
+              return [...prev, next]
+            })
+          }
+        )
+        .subscribe()
+    } catch (err) {
+      console.warn('AdminSupportTab Realtime error:', err)
+    }
+
+    return () => {
+      cancelled = true
+      if (channel) {
+        void supabase.removeChannel(channel)
+      }
+    }
   }, [selectedId, fetchThread])
 
   const filteredTickets =
@@ -79,7 +119,11 @@ export function AdminSupportTab({
         .single()
 
       if (!error && data) {
-        setMessages((prev) => [...prev, data as TicketMessage])
+        setMessages((prev) => {
+          const next = data as TicketMessage
+          if (prev.some((m) => m.id === next.id)) return prev
+          return [...prev, next]
+        })
         setReplyBody('')
         await onReload()
       }
@@ -124,7 +168,7 @@ export function AdminSupportTab({
               <button
                 key={t.id}
                 type="button"
-                onClick={() => setSelectedId(t.id)}
+                onClick={() => setManualSelectedId(t.id)}
                 className={`w-full p-4 text-left transition hover:bg-gray-50 ${
                   selectedId === t.id ? 'bg-indigo-50/70' : 'bg-white'
                 }`}

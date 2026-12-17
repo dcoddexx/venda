@@ -42,15 +42,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const refreshSettings = useCallback(async () => {
     const { data, error } = await supabase
       .from('app_settings')
-      .select('id, vat_rate, free_invoice_limit')
+      .select('*')
       .eq('id', 1)
       .maybeSingle()
 
     if (!error && data) {
+      const row = data as Record<string, unknown>
       setAppSettings({
-        id: data.id,
-        vat_rate: Number(data.vat_rate ?? 7.5),
-        free_invoice_limit: Number(data.free_invoice_limit ?? 5),
+        id: Number(row.id ?? 1),
+        vat_rate: Number(row.vat_rate ?? 7.5),
+        free_invoice_limit: Number(row.free_invoice_limit ?? 5),
+        pro_monthly_price_ngn: Number(row.pro_monthly_price_ngn ?? 2400),
+        pro_annual_price_ngn: Number(row.pro_annual_price_ngn ?? 24000),
+        pro_one_time_pass_price_ngn: Number(row.pro_one_time_pass_price_ngn ?? 2400),
+        paystack_monthly_plan_code:
+          (row.paystack_monthly_plan_code as string | null) ?? null,
+        paystack_annual_plan_code:
+          (row.paystack_annual_plan_code as string | null) ?? null,
       })
     }
   }, [])

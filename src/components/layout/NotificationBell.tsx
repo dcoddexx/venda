@@ -3,22 +3,46 @@ import { useNavigate } from 'react-router-dom'
 import { ArrowLeft, Bell, CheckCheck, ExternalLink, X } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import { formatDateTime } from '../../lib/format'
-import type { UserNotification } from '../../types/database'
+import type {
+  AdminNotification,
+  AdminNotificationSeverity,
+  UserNotification,
+} from '../../types/database'
 
 interface NotificationBellProps {
   userId: string
+  isAdmin?: boolean
 }
 
 let notificationChannelSeq = 0
 
-export function NotificationBell({ userId }: NotificationBellProps) {
+const SEVERITY_DOT: Record<AdminNotificationSeverity, string> = {
+  critical: 'bg-rose-500',
+  warning: 'bg-amber-500',
+  info: 'bg-indigo-600',
+}
+
+export function NotificationBell({
+  userId,
+  isAdmin = false,
+}: NotificationBellProps) {
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
+  const [activeFeed, setActiveFeed] = useState<'admin' | 'user'>(
+    isAdmin ? 'admin' : 'user'
+  )
+
   const [notifications, setNotifications] = useState<UserNotification[]>([])
-  const [selected, setSelected] = useState<UserNotification | null>(null)
+  const [adminNotifications, setAdminNotifications] = useState<AdminNotification[]>([])
+
+  const [selectedUserNotif, setSelectedUserNotif] =
+    useState<UserNotification | null>(null)
+  const [selectedAdminNotif, setSelectedAdminNotif] =
+    useState<AdminNotification | null>(null)
   const [markingAll, setMarkingAll] = useState(false)
   const containerRef = useRef<HTMLDivElement | null>(null)
 
+  // User notifications subscription
   useEffect(() => {
     let cancelled = false
 
@@ -62,13 +86,15 @@ export function NotificationBell({ userId }: NotificationBellProps) {
               setNotifications((prev) =>
                 prev.map((n) => (n.id === updated.id ? updated : n))
               )
-              setSelected((prev) => (prev?.id === updated.id ? updated : prev))
+              setSelectedUserNotif((prev) =>
+                prev?.id === updated.id ? updated : prev
+              )
             }
           }
         )
         .subscribe()
     } catch (err) {
-      console.warn('NotificationBell Realtime subscription error:', err)
+      console.warn('NotificationBell user Realtime subscription error:', err)
     }
 
     return () => {
@@ -78,6 +104,68 @@ export function NotificationBell({ userId }: NotificationBellProps) {
       }
     }
   }, [userId])
+
+  // Admin notifications subscription (only when isAdmin === true)
+  useEffect(() => {
+    if (!isAdmin) return
+    let cancelled = false
+
+    const loadAdminInitial = async () => {
+      const { data, error } = await supabase
+        .from('admin_notifications')
+        .select('*')
+        .order('created_at', { ascending: false })
+        .limit(40)
+
+      if (!cancelled && !error && data) {
+        setAdminNotifications(data as AdminNotification[])
+      }
+    }
+    void loadAdminInitial()
+
+    let channel: ReturnType<typeof supabase.channel> | null = null
+    try {
+      const instanceId = `${++notificationChannelSeq}-${crypto.randomUUID()}`
+      channel = supabase
+        .channel(`admin-notifications-${userId}-${instanceId}`)
+        .on(
+          'postgres_changes',
+          {
+            event: '*',
+            schema: 'public',
+            table: 'admin_notifications',
+          },
+          (payload) => {
+            if (cancelled) return
+            if (payload.eventType === 'INSERT') {
+              const next = payload.new as AdminNotification
+              setAdminNotifications((prev) => {
+                if (prev.some((n) => n.id === next.id)) return prev
+                return [next, ...prev].slice(0, 40)
+              })
+            } else if (payload.eventType === 'UPDATE') {
+              const updated = payload.new as AdminNotification
+              setAdminNotifications((prev) =>
+                prev.map((n) => (n.id === updated.id ? updated : n))
+              )
+              setSelectedAdminNotif((prev) =>
+                prev?.id === updated.id ? updated : prev
+              )
+            }
+          }
+        )
+        .subscribe()
+    } catch (err) {
+      console.warn('NotificationBell admin Realtime subscription error:', err)
+    }
+
+    return () => {
+      cancelled = true
+      if (channel) {
+        void supabase.removeChannel(channel)
+      }
+    }
+  }, [isAdmin, userId])
 
   useEffect(() => {
     if (!open) return
@@ -90,16 +178,23 @@ export function NotificationBell({ userId }: NotificationBellProps) {
     return () => document.removeEventListener('mousedown', handleOutside)
   }, [open])
 
-  const unreadCount = notifications.filter((n) => !n.is_read).length
+  const userUnreadCount = notifications.filter((n) => !n.is_read).length
+  const adminUnreadCount = isAdmin
+    ? adminNotifications.filter((n) => !n.is_read).length
+    : 0
+  const totalUnreadCount = userUnreadCount + adminUnreadCount
 
-  const handleOpenNotification = async (item: UserNotification) => {
+  const effectiveFeed =
+    isAdmin && activeFeed === 'admin' ? 'admin' : 'user'
+
+  const handleOpenUserNotification = async (item: UserNotification) => {
     const nowIso = new Date().toISOString()
     const readItem: UserNotification = {
       ...item,
       is_read: true,
       read_at: item.read_at ?? nowIso,
     }
-    setSelected(readItem)
+    setSelectedUserNotif(readItem)
 
     if (!item.is_read) {
       setNotifications((prev) =>
@@ -111,15 +206,42 @@ export function NotificationBell({ userId }: NotificationBellProps) {
     }
   }
 
+  const handleOpenAdminNotification = async (item: AdminNotification) => {
+    const nowIso = new Date().toISOString()
+    const readItem: AdminNotification = {
+      ...item,
+      is_read: true,
+      read_at: item.read_at ?? nowIso,
+    }
+    setSelectedAdminNotif(readItem)
+
+    if (!item.is_read) {
+      setAdminNotifications((prev) =>
+        prev.map((n) => (n.id === item.id ? readItem : n))
+      )
+      await supabase.rpc('mark_admin_notification_read', {
+        p_notification_id: item.id,
+      })
+    }
+  }
+
   const handleMarkAllRead = async () => {
-    if (unreadCount === 0) return
     setMarkingAll(true)
     try {
       const nowIso = new Date().toISOString()
-      setNotifications((prev) =>
-        prev.map((n) => ({ ...n, is_read: true, read_at: n.read_at ?? nowIso }))
-      )
-      await supabase.rpc('mark_all_user_notifications_read')
+      if (effectiveFeed === 'admin') {
+        if (adminUnreadCount === 0) return
+        setAdminNotifications((prev) =>
+          prev.map((n) => ({ ...n, is_read: true, read_at: n.read_at ?? nowIso }))
+        )
+        await supabase.rpc('mark_all_admin_notifications_read')
+      } else {
+        if (userUnreadCount === 0) return
+        setNotifications((prev) =>
+          prev.map((n) => ({ ...n, is_read: true, read_at: n.read_at ?? nowIso }))
+        )
+        await supabase.rpc('mark_all_user_notifications_read')
+      }
     } finally {
       setMarkingAll(false)
     }
@@ -127,7 +249,8 @@ export function NotificationBell({ userId }: NotificationBellProps) {
 
   const handleAction = (url: string) => {
     setOpen(false)
-    setSelected(null)
+    setSelectedUserNotif(null)
+    setSelectedAdminNotif(null)
     if (url.startsWith('http://') || url.startsWith('https://')) {
       window.open(url, '_blank', 'noopener,noreferrer')
     } else {
@@ -135,22 +258,30 @@ export function NotificationBell({ userId }: NotificationBellProps) {
     }
   }
 
+  const activeUnreadCount =
+    effectiveFeed === 'admin' ? adminUnreadCount : userUnreadCount
+
   return (
     <div ref={containerRef} className="relative">
       <button
         type="button"
-        onClick={() => setOpen((prev) => !prev)}
+        onClick={() => {
+          if (!open && isAdmin) {
+            if (adminUnreadCount > 0) setActiveFeed('admin')
+          }
+          setOpen((prev) => !prev)
+        }}
         aria-label="Notifications"
         data-testid="notification-bell-btn"
         className="relative inline-flex h-9 w-9 items-center justify-center rounded-xl border border-gray-200 bg-white text-gray-600 transition hover:bg-gray-100 hover:text-gray-900"
       >
         <Bell className="h-4 w-4" />
-        {unreadCount > 0 && (
+        {totalUnreadCount > 0 && (
           <span
             data-testid="notification-unread-badge"
             className="absolute -top-1 -right-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-bold text-white shadow-xs"
           >
-            {unreadCount > 99 ? '99+' : unreadCount}
+            {totalUnreadCount > 99 ? '99+' : totalUnreadCount}
           </span>
         )}
       </button>
@@ -164,14 +295,14 @@ export function NotificationBell({ userId }: NotificationBellProps) {
           <div className="flex items-center justify-between border-b border-gray-100 px-4 py-3">
             <div className="flex items-center gap-2">
               <h3 className="text-sm font-bold text-gray-900">Notifications</h3>
-              {unreadCount > 0 && (
+              {activeUnreadCount > 0 && (
                 <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700">
-                  {unreadCount} unread
+                  {activeUnreadCount} unread
                 </span>
               )}
             </div>
             <div className="flex items-center gap-2">
-              {!selected && unreadCount > 0 && (
+              {!selectedUserNotif && !selectedAdminNotif && activeUnreadCount > 0 && (
                 <button
                   type="button"
                   disabled={markingAll}
@@ -193,12 +324,146 @@ export function NotificationBell({ userId }: NotificationBellProps) {
             </div>
           </div>
 
-          {/* Body: either In-Panel Reader Overlay or List */}
-          {selected ? (
+          {/* Admin / User Switcher */}
+          {isAdmin && !selectedUserNotif && !selectedAdminNotif && (
+            <div className="grid grid-cols-2 gap-1 border-b border-gray-100 bg-gray-50 p-1.5">
+              <button
+                type="button"
+                onClick={() => setActiveFeed('admin')}
+                className={`flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-semibold transition ${
+                  effectiveFeed === 'admin'
+                    ? 'bg-white text-gray-900 shadow-xs'
+                    : 'text-gray-500 hover:text-gray-800'
+                }`}
+              >
+                <span>Admin Alerts</span>
+                {adminUnreadCount > 0 && (
+                  <span className="rounded-full bg-rose-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                    {adminUnreadCount}
+                  </span>
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveFeed('user')}
+                className={`flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-semibold transition ${
+                  effectiveFeed === 'user'
+                    ? 'bg-white text-gray-900 shadow-xs'
+                    : 'text-gray-500 hover:text-gray-800'
+                }`}
+              >
+                <span>My Notifications</span>
+                {userUnreadCount > 0 && (
+                  <span className="rounded-full bg-indigo-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                    {userUnreadCount}
+                  </span>
+                )}
+              </button>
+            </div>
+          )}
+
+          {/* Body: Reader Overlay or List */}
+          {effectiveFeed === 'admin' ? (
+            selectedAdminNotif ? (
+              <div className="flex flex-1 flex-col overflow-y-auto p-4">
+                <button
+                  type="button"
+                  onClick={() => setSelectedAdminNotif(null)}
+                  className="mb-3 inline-flex w-fit items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-semibold text-indigo-600 hover:bg-indigo-50"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" />
+                  Back to Admin Alerts
+                </button>
+
+                <div className="rounded-xl border border-gray-200 bg-gray-50/70 p-4">
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`h-2 w-2 rounded-full ${
+                        SEVERITY_DOT[selectedAdminNotif.severity] ?? 'bg-indigo-600'
+                      }`}
+                    />
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-gray-500">
+                      {selectedAdminNotif.category}
+                    </span>
+                  </div>
+                  <p className="mt-1.5 text-sm font-bold text-gray-900">
+                    {selectedAdminNotif.title}
+                  </p>
+                  <p className="mt-1 text-[11px] text-gray-400">
+                    {formatDateTime(selectedAdminNotif.created_at)}
+                  </p>
+                  <p className="mt-3 whitespace-pre-wrap text-sm leading-relaxed text-gray-700">
+                    {selectedAdminNotif.body}
+                  </p>
+
+                  {selectedAdminNotif.action_url && (
+                    <button
+                      type="button"
+                      onClick={() => handleAction(selectedAdminNotif.action_url!)}
+                      className="mt-4 inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+                    >
+                      Open
+                      <ExternalLink className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <div className="flex-1 overflow-y-auto divide-y divide-gray-100">
+                {adminNotifications.length === 0 ? (
+                  <div className="p-8 text-center text-xs text-gray-500">
+                    No admin alerts yet.
+                  </div>
+                ) : (
+                  adminNotifications.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => void handleOpenAdminNotification(item)}
+                      className={`flex w-full items-start gap-2.5 px-4 py-3 text-left transition hover:bg-gray-50 ${
+                        !item.is_read
+                          ? 'border-l-4 border-indigo-600 bg-indigo-50/90'
+                          : 'bg-white'
+                      }`}
+                    >
+                      <span
+                        className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${
+                          SEVERITY_DOT[item.severity] ?? 'bg-indigo-600'
+                        }`}
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p
+                          className={`truncate text-xs ${
+                            !item.is_read
+                              ? 'font-bold text-gray-900'
+                              : 'font-medium text-gray-800'
+                          }`}
+                        >
+                          {item.title}
+                        </p>
+                        <p
+                          className={`mt-0.5 line-clamp-2 text-xs ${
+                            !item.is_read
+                              ? 'font-medium text-gray-700'
+                              : 'text-gray-500'
+                          }`}
+                        >
+                          {item.body}
+                        </p>
+                        <p className="mt-1 text-[10px] text-gray-400">
+                          {item.category} - {formatDateTime(item.created_at)}
+                        </p>
+                      </div>
+                    </button>
+                  ))
+                )}
+              </div>
+            )
+          ) : selectedUserNotif ? (
             <div className="flex flex-1 flex-col overflow-y-auto p-4">
               <button
                 type="button"
-                onClick={() => setSelected(null)}
+                onClick={() => setSelectedUserNotif(null)}
                 className="mb-3 inline-flex w-fit items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-semibold text-indigo-600 hover:bg-indigo-50"
               >
                 <ArrowLeft className="h-3.5 w-3.5" />
@@ -206,18 +471,20 @@ export function NotificationBell({ userId }: NotificationBellProps) {
               </button>
 
               <div className="rounded-xl border border-gray-200 bg-gray-50/70 p-4">
-                <p className="text-sm font-bold text-gray-900">{selected.title}</p>
+                <p className="text-sm font-bold text-gray-900">
+                  {selectedUserNotif.title}
+                </p>
                 <p className="mt-1 text-[11px] text-gray-400">
-                  {formatDateTime(selected.created_at)}
+                  {formatDateTime(selectedUserNotif.created_at)}
                 </p>
                 <p className="mt-3 whitespace-pre-wrap text-sm leading-relaxed text-gray-700">
-                  {selected.body}
+                  {selectedUserNotif.body}
                 </p>
 
-                {selected.action_url && (
+                {selectedUserNotif.action_url && (
                   <button
                     type="button"
-                    onClick={() => handleAction(selected.action_url!)}
+                    onClick={() => handleAction(selectedUserNotif.action_url!)}
                     className="mt-4 inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
                   >
                     Open
@@ -237,7 +504,7 @@ export function NotificationBell({ userId }: NotificationBellProps) {
                   <button
                     key={item.id}
                     type="button"
-                    onClick={() => void handleOpenNotification(item)}
+                    onClick={() => void handleOpenUserNotification(item)}
                     className={`flex w-full items-start gap-2.5 px-4 py-3 text-left transition hover:bg-gray-50 ${
                       !item.is_read
                         ? 'border-l-4 border-indigo-600 bg-indigo-50/90'

@@ -11,6 +11,11 @@ import {
   ProtectedRoute,
 } from './components/layout/ProtectedRoute'
 import { HomePage } from './pages/HomePage'
+import { PricingPage } from './pages/public/PricingPage'
+import { AboutPage } from './pages/public/AboutPage'
+import { ContactPage } from './pages/public/ContactPage'
+import { PrivacyPage } from './pages/public/PrivacyPage'
+import { TermsPage } from './pages/public/TermsPage'
 import { LoginPage } from './pages/auth/LoginPage'
 import { RegisterPage } from './pages/auth/RegisterPage'
 import { ForgotPasswordPage } from './pages/auth/ForgotPasswordPage'
@@ -33,8 +38,13 @@ export function App() {
               <Navbar />
               <main>
                 <Routes>
-                  {/* Public Home Page */}
+                  {/* Public Marketing & Legal Pages */}
                   <Route path="/" element={<HomePage />} />
+                  <Route path="/pricing" element={<PricingPage />} />
+                  <Route path="/about" element={<AboutPage />} />
+                  <Route path="/contact" element={<ContactPage />} />
+                  <Route path="/privacy" element={<PrivacyPage />} />
+                  <Route path="/terms" element={<TermsPage />} />
 
                   {/* Public Checkout Link */}
                   <Route path="/i/:shortCode" element={<PublicCheckoutPage />} />

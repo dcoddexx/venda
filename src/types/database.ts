@@ -1,6 +1,14 @@
 export type UserRole = 'vendor' | 'admin'
 export type PlanTier = 'free' | 'pro'
 export type InvoiceStatus = 'unpaid' | 'receipt_uploaded' | 'paid' | 'cancelled'
+export type ProBillingCycle = 'monthly' | 'annual' | 'one_time_pass'
+export type ProSubscriptionStatus =
+  | 'inactive'
+  | 'active'
+  | 'non_renewing'
+  | 'attention'
+  | 'cancelled'
+  | 'expired'
 
 export interface Profile {
   id: string
@@ -17,12 +25,23 @@ export interface Profile {
   is_onboarded: boolean
   is_online: boolean
   last_seen_at: string | null
+  pro_billing_cycle?: ProBillingCycle | null
+  pro_subscription_status?: ProSubscriptionStatus
+  pro_current_period_end?: string | null
+  paystack_customer_code?: string | null
+  paystack_subscription_code?: string | null
+  paystack_plan_code?: string | null
 }
 
 export interface AppSettings {
   id: number
   vat_rate: number
   free_invoice_limit: number
+  pro_monthly_price_ngn?: number
+  pro_annual_price_ngn?: number
+  pro_one_time_pass_price_ngn?: number
+  paystack_monthly_plan_code?: string | null
+  paystack_annual_plan_code?: string | null
 }
 
 export interface InvoiceItem {
@@ -188,5 +207,46 @@ export interface TicketMessage {
   sender_id: string
   sender_role: 'vendor' | 'admin'
   body: string
+  created_at: string
+}
+
+export type AdminNotificationCategory =
+  | 'support'
+  | 'billing'
+  | 'vendors'
+  | 'security'
+  | 'system'
+
+export type AdminNotificationSeverity = 'info' | 'warning' | 'critical'
+
+export interface AdminNotification {
+  id: string
+  event_key: string
+  category: AdminNotificationCategory
+  severity: AdminNotificationSeverity
+  title: string
+  body: string
+  action_url: string | null
+  metadata: Record<string, unknown>
+  is_read: boolean
+  read_at: string | null
+  read_by: string | null
+  created_at: string
+}
+
+export interface SubscriptionPayment {
+  id: string
+  user_id: string
+  paystack_reference: string | null
+  paystack_event_id: string | null
+  event_type: string
+  plan_code: string | null
+  billing_cycle: string | null
+  amount_kobo: number
+  currency: string
+  channel: string | null
+  status: string
+  period_start: string | null
+  period_end: string | null
   created_at: string
 }

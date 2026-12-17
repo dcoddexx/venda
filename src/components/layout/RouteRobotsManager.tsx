@@ -1,7 +1,14 @@
 import { useEffect } from 'react'
 import { useLocation } from 'react-router-dom'
 
-const INDEXABLE_PATHS = new Set(['/'])
+const INDEXABLE_PATHS = new Set([
+  '/',
+  '/pricing',
+  '/about',
+  '/contact',
+  '/privacy',
+  '/terms',
+])
 
 export function RouteRobotsManager() {
   const { pathname } = useLocation()

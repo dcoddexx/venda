@@ -22,7 +22,6 @@ import {
   Play,
   Receipt,
   ShieldCheck,
-  Sparkles,
   Wifi,
 } from 'lucide-react'
 import { useAuth } from '../hooks/useAuth'
@@ -180,13 +179,13 @@ export function HomePage() {
             {/* Hero Copy */}
             <div className="lg:col-span-6">
               <m.div
-                initial={{ opacity: 0, y: 12 }}
+                initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.45 }}
-                className="inline-flex items-center gap-2 rounded-full border border-indigo-400/30 bg-indigo-500/10 px-3.5 py-1.5 text-xs font-semibold text-indigo-300"
+                transition={{ duration: 0.4 }}
+                className="flex items-center gap-3 text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-400"
               >
-                <Sparkles className="h-3.5 w-3.5 text-emerald-400" />
-                Built for Nigerian Social Vendors (0% Commission)
+                <span aria-hidden="true" className="h-px w-6 bg-indigo-400/70" />
+                <span>Invoice Links for Direct Bank Transfers</span>
               </m.div>
 
               <m.h1
@@ -884,15 +883,21 @@ export function HomePage() {
               Venda - Instant Order &amp; Invoice Links for Nigerian Social Vendors
             </p>
             <div className="flex flex-wrap items-center gap-5">
-              <a href="#how-it-works" className="hover:text-gray-900">
-                How It Works
-              </a>
-              <a href="#features" className="hover:text-gray-900">
-                Features
-              </a>
-              <a href="#pricing" className="hover:text-gray-900">
+              <Link to="/pricing" className="hover:text-gray-900">
                 Pricing
-              </a>
+              </Link>
+              <Link to="/about" className="hover:text-gray-900">
+                About
+              </Link>
+              <Link to="/contact" className="hover:text-gray-900">
+                Contact
+              </Link>
+              <Link to="/privacy" className="hover:text-gray-900">
+                Privacy
+              </Link>
+              <Link to="/terms" className="hover:text-gray-900">
+                Terms
+              </Link>
               <Link to="/login" className="hover:text-gray-900">
                 Sign In
               </Link>

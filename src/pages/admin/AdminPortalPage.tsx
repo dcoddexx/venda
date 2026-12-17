@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import {
   Activity,
   Bell,
   CheckCircle2,
+  CreditCard,
   LifeBuoy,
   Mail,
   Megaphone,
@@ -17,29 +19,57 @@ import { useAuth } from '../../hooks/useAuth'
 import { supabase } from '../../lib/supabase'
 import { formatDateTime, formatNaira } from '../../lib/format'
 import type {
+  AdminNotification,
+  AdminNotificationCategory,
   Invoice,
   Notice,
   NotificationTemplate,
   Profile,
+  SubscriptionPayment,
   SupportTicket,
   SystemLog,
 } from '../../types/database'
 import { AdminNotificationsTab } from '../../components/admin/AdminNotificationsTab'
 import { AdminNoticesTab } from '../../components/admin/AdminNoticesTab'
 import { AdminSupportTab } from '../../components/admin/AdminSupportTab'
+import { AdminBillingTab } from '../../components/admin/AdminBillingTab'
 
 type AdminTab =
   | 'overview'
   | 'users'
+  | 'billing'
   | 'notifications'
   | 'notices'
   | 'support'
   | 'logs'
   | 'webhooks'
 
+let adminPortalChannelSeq = 0
+
+function normalizeTabParam(raw: string | null): AdminTab | null {
+  if (!raw) return null
+  if (raw === 'vendors') return 'users'
+  const valid: AdminTab[] = [
+    'overview',
+    'users',
+    'billing',
+    'notifications',
+    'notices',
+    'support',
+    'logs',
+    'webhooks',
+  ]
+  return valid.includes(raw as AdminTab) ? (raw as AdminTab) : null
+}
+
 export function AdminPortalPage() {
   const { user, appSettings, refreshSettings } = useAuth()
-  const [activeTab, setActiveTab] = useState<AdminTab>('overview')
+  const [searchParams, setSearchParams] = useSearchParams()
+  const [manualTab, setManualTab] = useState<AdminTab>('overview')
+
+  const tabFromUrl = normalizeTabParam(searchParams.get('tab'))
+  const ticketFromUrl = searchParams.get('ticket')
+  const activeTab = tabFromUrl ?? manualTab
 
   const [vendors, setVendors] = useState<Profile[]>([])
   const [allInvoices, setAllInvoices] = useState<
@@ -49,6 +79,8 @@ export function AdminPortalPage() {
   const [templates, setTemplates] = useState<NotificationTemplate[]>([])
   const [notices, setNotices] = useState<Notice[]>([])
   const [tickets, setTickets] = useState<SupportTicket[]>([])
+  const [adminAlerts, setAdminAlerts] = useState<AdminNotification[]>([])
+  const [subPayments, setSubPayments] = useState<SubscriptionPayment[]>([])
   const [loading, setLoading] = useState(true)
 
   // Global settings form (null means use live appSettings)
@@ -73,6 +105,8 @@ export function AdminPortalPage() {
         templatesRes,
         noticesRes,
         ticketsRes,
+        alertsRes,
+        paymentsRes,
       ] = await Promise.all([
         supabase.from('profiles').select('*').order('business_name', { ascending: true }),
         supabase.from('invoices').select('id, status, total_amount'),
@@ -93,6 +127,16 @@ export function AdminPortalPage() {
           .from('support_tickets')
           .select('*')
           .order('updated_at', { ascending: false }),
+        supabase
+          .from('admin_notifications')
+          .select('*')
+          .order('created_at', { ascending: false })
+          .limit(100),
+        supabase
+          .from('subscription_payments')
+          .select('*')
+          .order('created_at', { ascending: false })
+          .limit(100),
       ])
 
       if (profilesRes.data) setVendors(profilesRes.data as Profile[])
@@ -105,17 +149,96 @@ export function AdminPortalPage() {
       if (templatesRes.data) setTemplates(templatesRes.data as NotificationTemplate[])
       if (noticesRes.data) setNotices(noticesRes.data as Notice[])
       if (ticketsRes.data) setTickets(ticketsRes.data as SupportTicket[])
+      if (alertsRes.data) setAdminAlerts(alertsRes.data as AdminNotification[])
+      if (paymentsRes.data) setSubPayments(paymentsRes.data as SubscriptionPayment[])
     } finally {
       setLoading(false)
     }
   }, [])
 
   useEffect(() => {
+    let cancelled = false
     const run = async () => {
       await loadAdminData()
     }
     void run()
+
+    let channel: ReturnType<typeof supabase.channel> | null = null
+    try {
+      const instanceId = `${++adminPortalChannelSeq}-${crypto.randomUUID()}`
+      channel = supabase
+        .channel(`admin-portal-live-${instanceId}`)
+        .on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table: 'admin_notifications' },
+          (payload) => {
+            if (cancelled) return
+            if (payload.eventType === 'INSERT') {
+              const next = payload.new as AdminNotification
+              setAdminAlerts((prev) => {
+                if (prev.some((a) => a.id === next.id)) return prev
+                return [next, ...prev].slice(0, 100)
+              })
+            } else if (payload.eventType === 'UPDATE') {
+              const updated = payload.new as AdminNotification
+              setAdminAlerts((prev) =>
+                prev.map((a) => (a.id === updated.id ? updated : a))
+              )
+            }
+          }
+        )
+        .on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table: 'support_tickets' },
+          () => {
+            if (!cancelled) {
+              void loadAdminData()
+            }
+          }
+        )
+        .subscribe()
+    } catch (err) {
+      console.warn('AdminPortalPage Realtime subscription error:', err)
+    }
+
+    return () => {
+      cancelled = true
+      if (channel) {
+        void supabase.removeChannel(channel)
+      }
+    }
   }, [loadAdminData])
+
+  const clearCategoryAlerts = useCallback(
+    async (category: AdminNotificationCategory) => {
+      setAdminAlerts((prev) =>
+        prev.map((a) =>
+          a.category === category && !a.is_read ? { ...a, is_read: true } : a
+        )
+      )
+      await supabase.rpc('mark_admin_category_notifications_read', {
+        p_category: category,
+      })
+    },
+    []
+  )
+
+  const handleSelectTab = (tabKey: AdminTab) => {
+    setManualTab(tabKey)
+    if (searchParams.get('tab') || searchParams.get('ticket')) {
+      setSearchParams({}, { replace: true })
+    }
+    if (tabKey === 'support') {
+      void clearCategoryAlerts('support')
+    } else if (tabKey === 'users') {
+      void clearCategoryAlerts('vendors')
+    } else if (tabKey === 'billing') {
+      void clearCategoryAlerts('billing')
+    } else if (tabKey === 'logs') {
+      void clearCategoryAlerts('security')
+      void clearCategoryAlerts('system')
+    }
+  }
 
   const kpis = useMemo(() => {
     const totalVendors = vendors.length
@@ -238,13 +361,55 @@ export function AdminPortalPage() {
     }
   }
 
-  const tabs: Array<{ key: AdminTab; label: string; icon: typeof Settings2 }> = [
+  const unreadSupportCount = adminAlerts.filter(
+    (a) => !a.is_read && a.category === 'support'
+  ).length
+  const openTicketsCount = tickets.filter((t) => t.status === 'open').length
+  const unreadVendorCount = adminAlerts.filter(
+    (a) => !a.is_read && a.category === 'vendors'
+  ).length
+  const unreadBillingCount = adminAlerts.filter(
+    (a) => !a.is_read && a.category === 'billing'
+  ).length
+  const unreadLogsCount = adminAlerts.filter(
+    (a) => !a.is_read && (a.category === 'security' || a.category === 'system')
+  ).length
+
+  const tabs: Array<{
+    key: AdminTab
+    label: string
+    icon: typeof Settings2
+    unreadCount?: number
+    mutedCount?: number
+  }> = [
     { key: 'overview', label: 'Overview & Settings', icon: Settings2 },
-    { key: 'users', label: 'User Management', icon: Users },
+    {
+      key: 'users',
+      label: 'User Management',
+      icon: Users,
+      unreadCount: unreadVendorCount,
+    },
+    {
+      key: 'billing',
+      label: 'Billing',
+      icon: CreditCard,
+      unreadCount: unreadBillingCount,
+    },
     { key: 'notifications', label: 'Notifications', icon: Bell },
     { key: 'notices', label: 'Notices', icon: Megaphone },
-    { key: 'support', label: 'Support Inbox', icon: LifeBuoy },
-    { key: 'logs', label: 'System Audit Logs', icon: Activity },
+    {
+      key: 'support',
+      label: 'Support Inbox',
+      icon: LifeBuoy,
+      unreadCount: unreadSupportCount,
+      mutedCount: openTicketsCount,
+    },
+    {
+      key: 'logs',
+      label: 'System Audit Logs',
+      icon: Activity,
+      unreadCount: unreadLogsCount,
+    },
     { key: 'webhooks', label: 'Notification Webhooks', icon: Webhook },
   ]
 
@@ -269,11 +434,14 @@ export function AdminPortalPage() {
         {tabs.map((tab) => {
           const Icon = tab.icon
           const active = activeTab === tab.key
+          const unread = tab.unreadCount ?? 0
+          const muted = tab.mutedCount ?? 0
           return (
             <button
               key={tab.key}
               type="button"
-              onClick={() => setActiveTab(tab.key)}
+              data-testid={`admin-tab-${tab.key}`}
+              onClick={() => handleSelectTab(tab.key)}
               className={`inline-flex shrink-0 items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition ${
                 active
                   ? 'bg-gray-900 text-white'
@@ -281,7 +449,24 @@ export function AdminPortalPage() {
               }`}
             >
               <Icon className="h-4 w-4" />
-              {tab.label}
+              <span>{tab.label}</span>
+              {unread > 0 ? (
+                <span
+                  data-testid={`admin-tab-badge-${tab.key}`}
+                  className="inline-flex items-center gap-1 rounded-full bg-rose-600 px-1.5 py-0.5 text-[10px] font-bold text-white"
+                >
+                  <span className="h-1.5 w-1.5 rounded-full bg-white animate-pulse" />
+                  {unread}
+                </span>
+              ) : muted > 0 ? (
+                <span
+                  className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${
+                    active ? 'bg-white/20 text-white' : 'bg-gray-200 text-gray-700'
+                  }`}
+                >
+                  {muted}
+                </span>
+              ) : null}
             </button>
           )
         })}
@@ -498,7 +683,18 @@ export function AdminPortalPage() {
             </div>
           )}
 
-          {/* TAB 3: Notifications Composer & Templates */}
+          {/* TAB 3: Billing & Subscriptions */}
+          {activeTab === 'billing' && (
+            <AdminBillingTab
+              adminId={user?.id}
+              appSettings={appSettings}
+              payments={subPayments}
+              onReload={loadAdminData}
+              onRefreshSettings={refreshSettings}
+            />
+          )}
+
+          {/* TAB 4: Notifications Composer & Templates */}
           {activeTab === 'notifications' && (
             <AdminNotificationsTab
               vendors={vendors}
@@ -516,11 +712,12 @@ export function AdminPortalPage() {
             />
           )}
 
-          {/* TAB 5: Support Inbox */}
+          {/* TAB 6: Support Inbox */}
           {activeTab === 'support' && (
             <AdminSupportTab
               adminId={user?.id}
               tickets={tickets}
+              initialTicketId={ticketFromUrl}
               onReload={loadAdminData}
             />
           )}

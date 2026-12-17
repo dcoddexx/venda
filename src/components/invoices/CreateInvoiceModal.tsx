@@ -3,6 +3,7 @@ import { Plus, Trash2, X } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import { computeExpiryIso, formatNaira, generateShortCode } from '../../lib/format'
 import type { AppSettings, Invoice, InvoiceItem } from '../../types/database'
+import { LoadingOverlay } from '../ui/FullScreenLoader'
 
 interface DraftItem {
   key: string
@@ -281,6 +282,10 @@ export function CreateInvoiceModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-gray-900/60 p-0 backdrop-blur-xs sm:items-center sm:p-4">
+      <LoadingOverlay
+        open={submitting}
+        message={isEditing ? 'Saving invoice changes...' : 'Generating invoice link...'}
+      />
       <div className="relative max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-t-2xl border border-gray-200 bg-white p-5 shadow-xl sm:rounded-2xl sm:p-6">
         <div className="mb-5 flex items-center justify-between border-b border-gray-100 pb-4">
           <div>

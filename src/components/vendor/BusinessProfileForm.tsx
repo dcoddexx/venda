@@ -3,6 +3,7 @@ import { Building2, CheckCircle2, ImagePlus, Landmark, Phone, Upload } from 'luc
 import { supabase } from '../../lib/supabase'
 import { getInitials } from '../../lib/format'
 import type { Profile } from '../../types/database'
+import { LoadingOverlay } from '../ui/FullScreenLoader'
 
 const MAX_LOGO_BYTES = 500 * 1024 // 500KB
 
@@ -24,6 +25,7 @@ interface BusinessProfileFormProps {
   userId: string
   profile: Profile | null
   submitLabel: string
+  loadingMessage?: string
   onSuccess: () => Promise<void> | void
 }
 
@@ -31,6 +33,7 @@ export function BusinessProfileForm({
   userId,
   profile,
   submitLabel,
+  loadingMessage = 'Saving your store...',
   onSuccess,
 }: BusinessProfileFormProps) {
   const [businessName, setBusinessName] = useState(profile?.business_name ?? '')
@@ -124,6 +127,7 @@ export function BusinessProfileForm({
 
   return (
     <form onSubmit={handleSubmit} className="space-y-6">
+      <LoadingOverlay open={submitting} message={loadingMessage} />
       {error && (
         <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
           {error}

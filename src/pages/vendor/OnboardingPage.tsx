@@ -29,6 +29,7 @@ export function OnboardingPage() {
           userId={user.id}
           profile={profile}
           submitLabel="Complete Setup & Go to Dashboard"
+          loadingMessage="Setting up your store..."
           onSuccess={async () => {
             await refreshProfile()
             navigate('/dashboard', { replace: true })

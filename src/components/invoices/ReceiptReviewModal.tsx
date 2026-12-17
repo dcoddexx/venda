@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { CheckCircle2, ExternalLink, Receipt, User, X } from 'lucide-react'
 import { formatDateTime, formatNaira } from '../../lib/format'
 import type { Invoice } from '../../types/database'
+import { LoadingOverlay } from '../ui/FullScreenLoader'
 
 interface ReceiptReviewModalProps {
   invoice: Invoice | null
@@ -37,6 +38,7 @@ export function ReceiptReviewModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/60 p-4 backdrop-blur-xs">
+      <LoadingOverlay open={confirming} message="Updating payment status..." />
       <div className="relative max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-gray-200 bg-white p-6 shadow-xl">
         <button
           type="button"
