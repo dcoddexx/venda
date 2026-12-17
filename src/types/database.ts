@@ -120,3 +120,73 @@ export interface PublicInvoicePayload {
     verified_at: string | null
   }>
 }
+
+export interface UserNotification {
+  id: string
+  user_id: string
+  event_key: string
+  title: string
+  body: string
+  action_url: string | null
+  metadata: Record<string, unknown>
+  is_read: boolean
+  read_at: string | null
+  created_at: string
+}
+
+export interface NotificationTemplate {
+  event_key: string
+  label: string
+  title_template: string
+  body_template: string
+  default_title_template: string
+  default_body_template: string
+  is_enabled: boolean
+  updated_at: string
+}
+
+export type NoticeSeverity = 'info' | 'warning' | 'critical'
+
+export interface Notice {
+  id: string
+  title: string
+  body: string
+  severity: NoticeSeverity
+  is_active: boolean
+  starts_at: string | null
+  ends_at: string | null
+  created_by: string | null
+  created_at: string
+  updated_at: string
+}
+
+export type TicketCategory =
+  | 'general'
+  | 'billing'
+  | 'invoice'
+  | 'payment_dispute'
+  | 'bug'
+  | 'account'
+
+export type TicketStatus = 'open' | 'in_progress' | 'resolved' | 'closed'
+
+export interface SupportTicket {
+  id: string
+  user_id: string
+  email: string
+  subject: string
+  category: TicketCategory
+  status: TicketStatus
+  invoice_short_code: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface TicketMessage {
+  id: string
+  ticket_id: string
+  sender_id: string
+  sender_role: 'vendor' | 'admin'
+  body: string
+  created_at: string
+}

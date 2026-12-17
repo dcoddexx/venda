@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import {
   Activity,
+  Bell,
   CheckCircle2,
+  LifeBuoy,
   Mail,
+  Megaphone,
   MessageSquare,
   Search,
   Settings2,
@@ -13,9 +16,26 @@ import {
 import { useAuth } from '../../hooks/useAuth'
 import { supabase } from '../../lib/supabase'
 import { formatDateTime, formatNaira } from '../../lib/format'
-import type { Invoice, Profile, SystemLog } from '../../types/database'
+import type {
+  Invoice,
+  Notice,
+  NotificationTemplate,
+  Profile,
+  SupportTicket,
+  SystemLog,
+} from '../../types/database'
+import { AdminNotificationsTab } from '../../components/admin/AdminNotificationsTab'
+import { AdminNoticesTab } from '../../components/admin/AdminNoticesTab'
+import { AdminSupportTab } from '../../components/admin/AdminSupportTab'
 
-type AdminTab = 'overview' | 'users' | 'logs' | 'webhooks'
+type AdminTab =
+  | 'overview'
+  | 'users'
+  | 'notifications'
+  | 'notices'
+  | 'support'
+  | 'logs'
+  | 'webhooks'
 
 export function AdminPortalPage() {
   const { user, appSettings, refreshSettings } = useAuth()
@@ -26,6 +46,9 @@ export function AdminPortalPage() {
     Pick<Invoice, 'id' | 'status' | 'total_amount'>[]
   >([])
   const [logs, setLogs] = useState<SystemLog[]>([])
+  const [templates, setTemplates] = useState<NotificationTemplate[]>([])
+  const [notices, setNotices] = useState<Notice[]>([])
+  const [tickets, setTickets] = useState<SupportTicket[]>([])
   const [loading, setLoading] = useState(true)
 
   // Global settings form (null means use live appSettings)
@@ -43,7 +66,14 @@ export function AdminPortalPage() {
 
   const loadAdminData = useCallback(async () => {
     try {
-      const [profilesRes, invoicesRes, logsRes] = await Promise.all([
+      const [
+        profilesRes,
+        invoicesRes,
+        logsRes,
+        templatesRes,
+        noticesRes,
+        ticketsRes,
+      ] = await Promise.all([
         supabase.from('profiles').select('*').order('business_name', { ascending: true }),
         supabase.from('invoices').select('id, status, total_amount'),
         supabase
@@ -51,6 +81,18 @@ export function AdminPortalPage() {
           .select('*')
           .order('created_at', { ascending: false })
           .limit(100),
+        supabase
+          .from('notification_templates')
+          .select('*')
+          .order('event_key', { ascending: true }),
+        supabase
+          .from('notices')
+          .select('*')
+          .order('created_at', { ascending: false }),
+        supabase
+          .from('support_tickets')
+          .select('*')
+          .order('updated_at', { ascending: false }),
       ])
 
       if (profilesRes.data) setVendors(profilesRes.data as Profile[])
@@ -60,6 +102,9 @@ export function AdminPortalPage() {
         )
       }
       if (logsRes.data) setLogs(logsRes.data as SystemLog[])
+      if (templatesRes.data) setTemplates(templatesRes.data as NotificationTemplate[])
+      if (noticesRes.data) setNotices(noticesRes.data as Notice[])
+      if (ticketsRes.data) setTickets(ticketsRes.data as SupportTicket[])
     } finally {
       setLoading(false)
     }
@@ -196,6 +241,9 @@ export function AdminPortalPage() {
   const tabs: Array<{ key: AdminTab; label: string; icon: typeof Settings2 }> = [
     { key: 'overview', label: 'Overview & Settings', icon: Settings2 },
     { key: 'users', label: 'User Management', icon: Users },
+    { key: 'notifications', label: 'Notifications', icon: Bell },
+    { key: 'notices', label: 'Notices', icon: Megaphone },
+    { key: 'support', label: 'Support Inbox', icon: LifeBuoy },
     { key: 'logs', label: 'System Audit Logs', icon: Activity },
     { key: 'webhooks', label: 'Notification Webhooks', icon: Webhook },
   ]
@@ -217,7 +265,7 @@ export function AdminPortalPage() {
       </div>
 
       {/* Tab Navigation */}
-      <div className="flex gap-2 overflow-x-auto border-b border-gray-200 pb-3">
+      <div className="flex touch-pan-x gap-2 overflow-x-auto border-b border-gray-200 pb-3">
         {tabs.map((tab) => {
           const Icon = tab.icon
           const active = activeTab === tab.key
@@ -450,7 +498,34 @@ export function AdminPortalPage() {
             </div>
           )}
 
-          {/* TAB 3: System Audit Logs */}
+          {/* TAB 3: Notifications Composer & Templates */}
+          {activeTab === 'notifications' && (
+            <AdminNotificationsTab
+              vendors={vendors}
+              templates={templates}
+              onReload={loadAdminData}
+            />
+          )}
+
+          {/* TAB 4: Pinned Dashboard Notices */}
+          {activeTab === 'notices' && (
+            <AdminNoticesTab
+              adminId={user?.id}
+              notices={notices}
+              onReload={loadAdminData}
+            />
+          )}
+
+          {/* TAB 5: Support Inbox */}
+          {activeTab === 'support' && (
+            <AdminSupportTab
+              adminId={user?.id}
+              tickets={tickets}
+              onReload={loadAdminData}
+            />
+          )}
+
+          {/* TAB 6: System Audit Logs */}
           {activeTab === 'logs' && (
             <div className="rounded-2xl border border-gray-200 bg-white shadow-xs">
               <div className="border-b border-gray-200 p-4">

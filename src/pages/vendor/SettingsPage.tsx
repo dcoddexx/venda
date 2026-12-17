@@ -1,6 +1,7 @@
 import { Settings as SettingsIcon } from 'lucide-react'
 import { useAuth } from '../../hooks/useAuth'
 import { BusinessProfileForm } from '../../components/vendor/BusinessProfileForm'
+import { NoticeBanner } from '../../components/layout/NoticeBanner'
 
 export function SettingsPage() {
   const { user, profile, refreshProfile } = useAuth()
@@ -9,6 +10,7 @@ export function SettingsPage() {
 
   return (
     <div className="mx-auto max-w-2xl px-4 py-6 sm:py-8">
+      <NoticeBanner />
       <div className="mb-6 flex items-center justify-between">
         <div>
           <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight text-gray-900">

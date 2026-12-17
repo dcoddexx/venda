@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import {
   LayoutDashboard,
+  LifeBuoy,
   LogOut,
   Menu,
   Settings,
@@ -11,6 +12,7 @@ import {
 import { useAuth } from '../../hooks/useAuth'
 import { usePresence } from '../../hooks/usePresence'
 import { getInitials } from '../../lib/format'
+import { NotificationBell } from './NotificationBell'
 
 export function Navbar() {
   const { user, profile, signOut } = useAuth()
@@ -67,6 +69,10 @@ export function Navbar() {
                   <Settings className="h-4 w-4" />
                   Settings
                 </Link>
+                <Link to="/support" className={navLinkClass('/support')}>
+                  <LifeBuoy className="h-4 w-4" />
+                  Help
+                </Link>
                 {profile.role === 'admin' && (
                   <Link to="/admin" className={navLinkClass('/admin')}>
                     <ShieldCheck className="h-4 w-4" />
@@ -77,6 +83,7 @@ export function Navbar() {
             )}
 
             <div className="ml-2 flex items-center gap-3 border-l border-gray-200 pl-4">
+              <NotificationBell userId={user.id} />
               <div className="flex items-center gap-2.5">
                 <div className="relative">
                   <div className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-full border border-gray-200 bg-indigo-600 text-xs font-bold text-white">
@@ -136,7 +143,8 @@ export function Navbar() {
 
         {/* Mobile menu toggle */}
         {user && (
-          <div className="flex items-center gap-2.5 md:hidden">
+          <div className="flex items-center gap-2 md:hidden">
+            <NotificationBell userId={user.id} />
             <div className="relative">
               <div className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-full border border-gray-200 bg-indigo-600 text-xs font-bold text-white">
                 {profile?.logo_url ? (
@@ -203,6 +211,14 @@ export function Navbar() {
                 >
                   <Settings className="h-4 w-4" />
                   Settings
+                </Link>
+                <Link
+                  to="/support"
+                  onClick={() => setMobileOpen(false)}
+                  className={navLinkClass('/support')}
+                >
+                  <LifeBuoy className="h-4 w-4" />
+                  Help &amp; Support
                 </Link>
                 {profile.role === 'admin' && (
                   <Link

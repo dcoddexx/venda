@@ -17,6 +17,7 @@ import { ResetPasswordPage } from './pages/auth/ResetPasswordPage'
 import { OnboardingPage } from './pages/vendor/OnboardingPage'
 import { SettingsPage } from './pages/vendor/SettingsPage'
 import { DashboardPage } from './pages/vendor/DashboardPage'
+import { SupportPage } from './pages/vendor/SupportPage'
 import { PublicCheckoutPage } from './pages/public/PublicCheckoutPage'
 import { AdminPortalPage } from './pages/admin/AdminPortalPage'
 
@@ -53,6 +54,7 @@ export function App() {
                 <Route element={<ProtectedRoute />}>
                   <Route path="/dashboard" element={<DashboardPage />} />
                   <Route path="/settings" element={<SettingsPage />} />
+                  <Route path="/support" element={<SupportPage />} />
                 </Route>
 
                 {/* Admin-Only Route */}

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import {
   Check,
   CheckCircle2,
@@ -22,6 +23,7 @@ import { CreateInvoiceModal } from '../../components/invoices/CreateInvoiceModal
 import { CopySharePanel } from '../../components/invoices/CopySharePanel'
 import { ReceiptReviewModal } from '../../components/invoices/ReceiptReviewModal'
 import { UpgradeModal } from '../../components/invoices/UpgradeModal'
+import { NoticeBanner } from '../../components/layout/NoticeBanner'
 
 type TabFilter = 'all' | 'unpaid' | 'receipt_uploaded' | 'paid'
 
@@ -49,6 +51,7 @@ const STATUS_BADGES: Record<
 
 export function DashboardPage() {
   const { user, profile, appSettings, refreshProfile, refreshSettings } = useAuth()
+  const [searchParams, setSearchParams] = useSearchParams()
   const [invoices, setInvoices] = useState<Invoice[]>([])
   const [loading, setLoading] = useState(true)
   const [activeTab, setActiveTab] = useState<TabFilter>('all')
@@ -59,6 +62,7 @@ export function DashboardPage() {
   const [sharedInvoice, setSharedInvoice] = useState<Invoice | null>(null)
   const [reviewInvoice, setReviewInvoice] = useState<Invoice | null>(null)
   const [copiedId, setCopiedId] = useState<string | null>(null)
+  const [highlightedCode, setHighlightedCode] = useState<string | null>(null)
 
   const userId = user?.id
 
@@ -90,6 +94,41 @@ export function DashboardPage() {
       active = false
     }
   }, [userId, fetchInvoices, refreshSettings])
+
+  const targetInvoiceParam = searchParams.get('invoice')
+  useEffect(() => {
+    if (!targetInvoiceParam || loading || invoices.length === 0) return
+
+    const match = invoices.find(
+      (inv) => inv.short_code.toLowerCase() === targetInvoiceParam.trim().toLowerCase()
+    )
+    if (!match) return
+
+    const timer = window.setTimeout(() => {
+      setActiveTab('all')
+      setHighlightedCode(match.short_code)
+      const rowEl = document.querySelector(
+        `[data-testid="invoice-row-${match.short_code}"]`
+      )
+      rowEl?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      if (
+        match.status === 'receipt_uploaded' &&
+        (match.payment_proofs?.length ?? 0) > 0
+      ) {
+        setReviewInvoice(match)
+      }
+      setSearchParams({}, { replace: true })
+    }, 50)
+
+    const clearTimer = window.setTimeout(() => {
+      setHighlightedCode(null)
+    }, 3500)
+
+    return () => {
+      window.clearTimeout(timer)
+      window.clearTimeout(clearTimer)
+    }
+  }, [targetInvoiceParam, loading, invoices, setSearchParams])
 
   const metrics = useMemo(() => {
     let totalPaid = 0
@@ -204,6 +243,7 @@ export function DashboardPage() {
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
+      <NoticeBanner />
       {/* Header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
@@ -356,7 +396,11 @@ export function DashboardPage() {
                 <div
                   key={inv.id}
                   data-testid={`invoice-row-${inv.short_code}`}
-                  className="flex flex-col justify-between gap-4 rounded-2xl border border-gray-200 bg-white p-4 shadow-xs transition hover:border-gray-300 sm:flex-row sm:items-center sm:p-5"
+                  className={`flex flex-col justify-between gap-4 rounded-2xl border bg-white p-4 shadow-xs transition sm:flex-row sm:items-center sm:p-5 ${
+                    highlightedCode === inv.short_code
+                      ? 'border-indigo-500 ring-2 ring-indigo-500/20'
+                      : 'border-gray-200 hover:border-gray-300'
+                  }`}
                 >
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
