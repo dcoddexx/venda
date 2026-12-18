@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { getTestCredentials, loginViaUI } from './helpers/auth'
+import { cleanupTestVendorInvoices } from './helpers/cleanup'
 
 test.describe('Module 5: Admin Portal, Security Triggers & Global Settings', () => {
   test('non-admin vendor is redirected away from /admin and blocked from escalating privileges via Supabase REST', async ({
@@ -200,6 +201,7 @@ test.describe('Module 5: Admin Portal, Security Triggers & Global Settings', () 
 
       await adminCtx.close()
       await vendorCtx.close()
+      await cleanupTestVendorInvoices()
     }
   })
 })

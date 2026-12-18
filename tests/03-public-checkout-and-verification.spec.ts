@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { ensureFixtures } from './helpers/fixtures'
 import { getTestCredentials, loginViaUI, parseNairaText } from './helpers/auth'
+import { cleanupTestVendorInvoices } from './helpers/cleanup'
 
 const fixtures = ensureFixtures()
 
@@ -120,9 +121,13 @@ test.describe('Module 4: Public Checkout & Vendor Payment Verification', () => {
       const row = vendorPage.getByTestId(`invoice-row-${shortCode}`)
       await expect(row).toBeVisible({ timeout: 15_000 })
       await expect(row).toContainText('Receipt Uploaded')
+      await row
+        .getByRole('button', { name: `More actions for ${shortCode}` })
+        .click()
       await expect(
-        row.getByRole('button', { name: `Edit invoice ${shortCode}` })
+        vendorPage.getByRole('menuitem', { name: `Edit invoice ${shortCode}` })
       ).toBeDisabled()
+      await vendorPage.keyboard.press('Escape')
 
       await row.getByRole('button', { name: 'Review Receipt' }).click()
       await expect(
@@ -139,9 +144,13 @@ test.describe('Module 4: Public Checkout & Vendor Payment Verification', () => {
 
       // Verify status flips to Paid, Edit remains disabled, & KPI Total Revenue Paid updates
       await expect(row).toContainText('Paid', { timeout: 15_000 })
+      await row
+        .getByRole('button', { name: `More actions for ${shortCode}` })
+        .click()
       await expect(
-        row.getByRole('button', { name: `Edit invoice ${shortCode}` })
+        vendorPage.getByRole('menuitem', { name: `Edit invoice ${shortCode}` })
       ).toBeDisabled()
+      await vendorPage.keyboard.press('Escape')
       const updatedRevenueText = (await revenueValue.textContent()) ?? '₦0.00'
       const updatedRevenue = parseNairaText(updatedRevenueText)
       expect(updatedRevenue).toBeGreaterThanOrEqual(initialRevenue + itemPrice)
@@ -157,6 +166,7 @@ test.describe('Module 4: Public Checkout & Vendor Payment Verification', () => {
     } finally {
       await vendorCtx.close()
       await buyerCtx.close()
+      await cleanupTestVendorInvoices()
     }
   })
 })

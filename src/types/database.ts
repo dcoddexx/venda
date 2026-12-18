@@ -250,3 +250,9 @@ export interface SubscriptionPayment {
   period_end: string | null
   created_at: string
 }
+
+export interface CancelInvoiceResult {
+  id: string
+  short_code: string
+  status: 'cancelled'
+}

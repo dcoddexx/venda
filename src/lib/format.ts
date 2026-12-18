@@ -28,9 +28,9 @@ export function generateShortCode(length = 7): string {
 }
 
 export function formatDateTime(iso: string | null | undefined): string {
-  if (!iso) return '—'
+  if (!iso) return '-'
   const date = new Date(iso)
-  if (Number.isNaN(date.getTime())) return '—'
+  if (Number.isNaN(date.getTime())) return '-'
   return new Intl.DateTimeFormat('en-NG', {
     dateStyle: 'medium',
     timeStyle: 'short',
@@ -38,9 +38,9 @@ export function formatDateTime(iso: string | null | undefined): string {
 }
 
 export function formatShortDate(iso: string | null | undefined): string {
-  if (!iso) return '—'
+  if (!iso) return '-'
   const date = new Date(iso)
-  if (Number.isNaN(date.getTime())) return '—'
+  if (Number.isNaN(date.getTime())) return '-'
   return new Intl.DateTimeFormat('en-NG', {
     month: 'short',
     day: 'numeric',
@@ -66,4 +66,9 @@ export function computeExpiryIso(hours: string): string | null {
 export function buildCheckoutUrl(shortCode: string): string {
   const origin = window.location.origin.replace(/\/+$/, '')
   return `${origin}/i/${shortCode.trim()}`
+}
+
+export function sanitizePostgrestSearch(raw: string): string {
+  // Strip PostgREST filter syntax characters (commas, parens, quotes, backslashes, wildcards)
+  return raw.replace(/[(),.'"\\*%]/g, ' ').replace(/\s+/g, ' ').trim()
 }

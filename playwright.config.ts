@@ -12,6 +12,7 @@ const baseURL = process.env.PLAYWRIGHT_BASE_URL || 'https://venda.vercel.app'
 
 export default defineConfig({
   testDir: './tests',
+  globalTeardown: './tests/global-teardown.ts',
   fullyParallel: false,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,

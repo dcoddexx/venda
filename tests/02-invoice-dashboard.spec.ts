@@ -1,7 +1,12 @@
 import { expect, test } from '@playwright/test'
 import { getTestCredentials, loginViaUI } from './helpers/auth'
+import { cleanupTestVendorInvoices } from './helpers/cleanup'
 
 test.describe('Module 3: Vendor Invoice Dashboard & Order Builder', () => {
+  test.afterAll(async () => {
+    await cleanupTestVendorInvoices()
+  })
+
   test('creates multi-item invoice with delivery, discount, VAT and verifies math, Copy Link, and WhatsApp share', async ({
     page,
     context,
@@ -91,12 +96,20 @@ test.describe('Module 3: Vendor Invoice Dashboard & Order Builder', () => {
     await expect(
       persistedRow.getByRole('link', { name: `WhatsApp share ${shortCode}` })
     ).toBeVisible()
+
+    // Open More menu to verify Open Link and Edit Invoice actions
+    const moreBtn = persistedRow.getByRole('button', {
+      name: `More actions for ${shortCode}`,
+    })
+    await moreBtn.click()
     await expect(
-      persistedRow.getByRole('link', { name: `Open link for ${shortCode}` })
+      page.getByRole('menuitem', { name: `Open link for ${shortCode}` })
     ).toBeVisible()
 
     // Edit the unpaid invoice while keeping the same short_code
-    await persistedRow.getByRole('button', { name: `Edit invoice ${shortCode}` }).click()
+    await page
+      .getByRole('menuitem', { name: `Edit invoice ${shortCode}` })
+      .click()
     await expect(
       page.getByRole('heading', { name: `Edit Order Invoice #${shortCode}` })
     ).toBeVisible()
@@ -115,6 +128,22 @@ test.describe('Module 3: Vendor Invoice Dashboard & Order Builder', () => {
     await expect(page.getByText(customerName)).toBeVisible({ timeout: 15_000 })
     await expect(page.getByText(`₦${formattedUpdatedTotal}`).first()).toBeVisible()
     await expect(page.getByTestId('invoice-updated-badge')).toBeVisible()
+
+    // Cancel the unpaid invoice via More menu -> Cancel Invoice modal
+    await page.goto('/dashboard')
+    const rowToCancel = page.getByTestId(`invoice-row-${shortCode}`)
+    await expect(rowToCancel).toBeVisible({ timeout: 15_000 })
+    await rowToCancel
+      .getByRole('button', { name: `More actions for ${shortCode}` })
+      .click()
+    await page
+      .getByRole('menuitem', { name: `Cancel invoice ${shortCode}` })
+      .click()
+    await expect(
+      page.getByRole('heading', { name: `Cancel Invoice #${shortCode}?` })
+    ).toBeVisible()
+    await page.getByRole('button', { name: 'Confirm Cancel Invoice' }).click()
+    await expect(rowToCancel).toContainText('Cancelled', { timeout: 15_000 })
   })
 
   test('hard reload works cleanly on /dashboard, /settings, /i/:shortCode, /reset-password, and /admin without 404s', async ({
@@ -235,6 +264,7 @@ test.describe('Module 3: Vendor Invoice Dashboard & Order Builder', () => {
 
       await adminCtx.close()
       await vendorCtx.close()
+      await cleanupTestVendorInvoices()
     }
   })
 })
