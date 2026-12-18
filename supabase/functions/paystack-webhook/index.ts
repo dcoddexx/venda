@@ -121,6 +121,30 @@ Deno.serve(async (req) => {
     return null
   }
 
+  const sendAlertEmailNonBlocking = async (alertPayload: {
+    event_key: string
+    title: string
+    body: string
+    category: string
+    severity: string
+    action_url: string
+  }) => {
+    try {
+      const internalSecret = Deno.env.get('INTERNAL_ALERT_SECRET') ?? ''
+      await fetch(`${supabaseUrl}/functions/v1/send-admin-alert-email`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${serviceRoleKey}`,
+          ...(internalSecret ? { 'x-internal-alert-secret': internalSecret } : {}),
+        },
+        body: JSON.stringify(alertPayload),
+      })
+    } catch {
+      // Never block Paystack webhook 200 response on email errors
+    }
+  }
+
   if (event.event === 'charge.success') {
     const userId = await resolveUserId()
     if (userId) {
@@ -149,6 +173,15 @@ Deno.serve(async (req) => {
           null,
         p_raw_metadata: meta,
       })
+
+      await sendAlertEmailNonBlocking({
+        event_key: 'pro_activated',
+        title: 'Pro subscription payment received',
+        body: `Account ${String(customer.email ?? userId)} completed a ${billingCycle} Paystack payment (NGN ${Number(data.amount ?? 0) / 100}).`,
+        category: 'billing',
+        severity: 'info',
+        action_url: '/admin?tab=billing',
+      })
     }
   } else if (event.event === 'subscription.create') {
     const userId = await resolveUserId()
@@ -172,6 +205,15 @@ Deno.serve(async (req) => {
       p_subscription_code: (subObj.subscription_code as string | null) ?? null,
       p_next_status: 'attention',
       p_event_type: event.event,
+    })
+
+    await sendAlertEmailNonBlocking({
+      event_key: 'pro_payment_failed',
+      title: 'Pro renewal payment failed',
+      body: `Paystack renewal failed for ${String(customer.email ?? userId ?? 'vendor')}.`,
+      category: 'billing',
+      severity: 'warning',
+      action_url: '/admin?tab=billing',
     })
   } else if (event.event === 'subscription.not_renew') {
     const userId = await resolveUserId()

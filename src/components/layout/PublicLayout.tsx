@@ -1,6 +1,7 @@
 import { Link, useLocation } from 'react-router-dom'
 import { ArrowRight } from 'lucide-react'
 import { useAuth } from '../../hooks/useAuth'
+import { BrandLogo } from '../ui/BrandLogo'
 import type { ReactNode } from 'react'
 
 export function PublicLayout({ children }: { children: ReactNode }) {
@@ -18,14 +19,7 @@ export function PublicLayout({ children }: { children: ReactNode }) {
     <div className="flex min-h-screen flex-col overflow-x-clip bg-gray-50 text-gray-900">
       <header className="sticky top-0 z-40 border-b border-gray-800/80 bg-[#111827]/95 text-white backdrop-blur-md">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
-          <Link to="/" className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-600 text-base font-bold text-white shadow-sm">
-              V
-            </div>
-            <span className="text-lg font-bold tracking-tight text-white">
-              Venda
-            </span>
-          </Link>
+          <BrandLogo size="md" theme="dark" to="/" />
 
           <nav className="hidden items-center gap-6 text-sm font-medium md:flex">
             <Link to="/pricing" className={linkClass('/pricing')}>

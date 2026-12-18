@@ -53,6 +53,26 @@ Deno.serve(async (req) => {
     }
 
     const adminClient = createClient(supabaseUrl, serviceRoleKey)
+
+    const { data: allowed, error: rateErr } = await adminClient.rpc(
+      'check_and_record_rate_limit',
+      {
+        p_bucket: 'create_pro_checkout',
+        p_subject_key: user.id,
+        p_max_hits: 10,
+        p_window_seconds: 600,
+      }
+    )
+
+    if (!rateErr && allowed === false) {
+      return new Response(
+        JSON.stringify({
+          error: 'Too many checkout attempts. Please wait a few minutes and try again.',
+        }),
+        { status: 429, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      )
+    }
+
     const [{ data: settings }, { data: profile }] = await Promise.all([
       adminClient.from('app_settings').select('*').eq('id', 1).maybeSingle(),
       adminClient.from('profiles').select('email').eq('id', user.id).maybeSingle(),

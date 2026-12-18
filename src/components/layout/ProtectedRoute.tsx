@@ -1,6 +1,61 @@
+import { useEffect, useState, type ReactNode } from 'react'
 import { Navigate, Outlet } from 'react-router-dom'
 import { useAuth } from '../../hooks/useAuth'
+import { supabase } from '../../lib/supabase'
 import { FullScreenLoader } from '../ui/FullScreenLoader'
+import { MfaChallengeScreen } from '../security/MfaChallengeScreen'
+
+function MfaGate({ children }: { children: ReactNode }) {
+  const { user } = useAuth()
+  const [checking, setChecking] = useState(Boolean(user))
+  const [needsMfa, setNeedsMfa] = useState(false)
+
+  useEffect(() => {
+    if (!user) return
+
+    let cancelled = false
+    const run = async () => {
+      try {
+        const { data, error } =
+          await supabase.auth.mfa.getAuthenticatorAssuranceLevel()
+        if (!cancelled) {
+          if (!error && data) {
+            setNeedsMfa(
+              data.nextLevel === 'aal2' && data.currentLevel === 'aal1'
+            )
+          } else {
+            setNeedsMfa(false)
+          }
+        }
+      } catch {
+        if (!cancelled) setNeedsMfa(false)
+      } finally {
+        if (!cancelled) setChecking(false)
+      }
+    }
+    void run()
+
+    return () => {
+      cancelled = true
+    }
+  }, [user])
+
+  if (checking) {
+    return <FullScreenLoader message="Checking security status..." />
+  }
+
+  if (needsMfa) {
+    return (
+      <MfaChallengeScreen
+        onVerified={() => {
+          setNeedsMfa(false)
+        }}
+      />
+    )
+  }
+
+  return <>{children}</>
+}
 
 export function ProtectedRoute() {
   const { user, profile, loading } = useAuth()
@@ -10,10 +65,18 @@ export function ProtectedRoute() {
   }
   if (!user) return <Navigate to="/login" replace />
   if (profile && !profile.is_onboarded) {
-    return <Navigate to="/onboarding" replace />
+    return (
+      <MfaGate>
+        <Navigate to="/onboarding" replace />
+      </MfaGate>
+    )
   }
 
-  return <Outlet />
+  return (
+    <MfaGate>
+      <Outlet />
+    </MfaGate>
+  )
 }
 
 export function OnboardingRoute() {
@@ -25,7 +88,11 @@ export function OnboardingRoute() {
   if (!user) return <Navigate to="/login" replace />
   if (profile?.is_onboarded) return <Navigate to="/dashboard" replace />
 
-  return <Outlet />
+  return (
+    <MfaGate>
+      <Outlet />
+    </MfaGate>
+  )
 }
 
 export function AdminRoute() {
@@ -42,7 +109,11 @@ export function AdminRoute() {
     return <Navigate to="/dashboard" replace />
   }
 
-  return <Outlet />
+  return (
+    <MfaGate>
+      <Outlet />
+    </MfaGate>
+  )
 }
 
 export function GuestRoute() {

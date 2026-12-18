@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { ArrowLeft, CheckCircle2, Mail } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import { LoadingOverlay } from '../../components/ui/FullScreenLoader'
+import { BrandLogo } from '../../components/ui/BrandLogo'
 
 export function ForgotPasswordPage() {
   const [email, setEmail] = useState('')
@@ -59,13 +60,16 @@ export function ForgotPasswordPage() {
         ) : (
           <>
             <div className="mb-6">
-              <Link
-                to="/login"
-                className="mb-4 inline-flex items-center gap-1.5 text-xs font-medium text-gray-500 hover:text-gray-800"
-              >
-                <ArrowLeft className="h-3.5 w-3.5" />
-                Back to Sign in
-              </Link>
+              <div className="mb-4 flex items-center justify-between">
+                <BrandLogo size="sm" theme="light" to="/" />
+                <Link
+                  to="/login"
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-gray-500 hover:text-gray-800"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" />
+                  Back to Sign in
+                </Link>
+              </div>
               <h1 className="text-2xl font-bold tracking-tight text-gray-900">
                 Reset your password
               </h1>

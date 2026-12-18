@@ -35,6 +35,35 @@ export class ErrorBoundary extends Component<
       return (
         <div className="flex min-h-screen items-center justify-center bg-gray-50 px-4">
           <div className="w-full max-w-md rounded-2xl border border-gray-200 bg-white p-8 text-center shadow-sm">
+            <div className="mb-4 flex justify-center">
+              <a
+                href="/"
+                aria-label="Venda home"
+                className="inline-flex items-center gap-2.5"
+              >
+                <span className="inline-flex items-center justify-center rounded-xl border border-slate-200 bg-white p-1 shadow-xs">
+                  <svg viewBox="0 0 36 36" width={26} height={26} fill="none" aria-hidden="true">
+                    <path
+                      d="M 7 11 L 16.5 26"
+                      stroke="#4F46E5"
+                      strokeWidth="4.5"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                    <path
+                      d="M 16.5 26 L 30 8.5"
+                      stroke="#10B981"
+                      strokeWidth="4.5"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                </span>
+                <span className="text-lg font-bold tracking-tight text-gray-900">
+                  Venda
+                </span>
+              </a>
+            </div>
             <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-50 text-amber-600">
               <AlertTriangle className="h-6 w-6" />
             </div>

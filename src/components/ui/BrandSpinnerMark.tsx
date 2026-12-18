@@ -1,7 +1,6 @@
 /**
- * Drop-in swap point for the future animated Venda logo spinner.
- * Replace this component's SVG internals with the official animated Venda logo
- * when ready, with zero refactoring needed across FullScreenLoader or pages.
+ * Animated Segmented Checkmark "V" loading mark (Google Cloud Console-style).
+ * Uses stroke-dashoffset tracing with pathLength="1" and faint anchored tracks.
  */
 interface BrandSpinnerMarkProps {
   size?: number
@@ -9,7 +8,7 @@ interface BrandSpinnerMarkProps {
 }
 
 export function BrandSpinnerMark({
-  size = 44,
+  size = 48,
   className = '',
 }: BrandSpinnerMarkProps) {
   return (
@@ -19,36 +18,52 @@ export function BrandSpinnerMark({
       aria-hidden="true"
     >
       <svg
-        viewBox="0 0 48 48"
+        viewBox="0 0 36 36"
         width={size}
         height={size}
         fill="none"
-        className="animate-spin motion-reduce:animate-none"
-        style={{ animationDuration: '1.15s' }}
+        aria-hidden="true"
       >
-        <defs>
-          <linearGradient id="venda-spinner-arc" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#4F46E5" />
-            <stop offset="100%" stopColor="#10B981" />
-          </linearGradient>
-        </defs>
-        <circle
-          cx="24"
-          cy="24"
-          r="20"
-          stroke="currentColor"
-          strokeWidth="3"
-          className="text-slate-200"
+        {/* Anchored silhouette tracks */}
+        <path
+          d="M 7 11 L 16.5 26"
+          stroke="#64748B"
+          strokeOpacity="0.16"
+          strokeWidth="4.25"
+          strokeLinecap="round"
+          strokeLinejoin="round"
         />
         <path
-          d="M24 4a20 20 0 0 1 18.8 13.2"
-          stroke="url(#venda-spinner-arc)"
-          strokeWidth="3.2"
+          d="M 16.5 26 L 30 8.5"
+          stroke="#64748B"
+          strokeOpacity="0.16"
+          strokeWidth="4.25"
           strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+
+        {/* Animated Indigo descending stroke */}
+        <path
+          d="M 7 11 L 16.5 26"
+          pathLength={1}
+          stroke="#4F46E5"
+          strokeWidth="4.25"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          className="venda-spinner-left motion-reduce:animate-none"
+        />
+
+        {/* Animated Emerald ascending checkmark stroke */}
+        <path
+          d="M 16.5 26 L 30 8.5"
+          pathLength={1}
+          stroke="#10B981"
+          strokeWidth="4.25"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          className="venda-spinner-right motion-reduce:animate-none"
         />
       </svg>
-
-      <span className="absolute h-2.5 w-2.5 rounded-full bg-indigo-600 animate-pulse motion-reduce:animate-none" />
     </div>
   )
 }

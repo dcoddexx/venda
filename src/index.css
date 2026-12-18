@@ -20,3 +20,47 @@
     color: #111827;
   }
 }
+
+@keyframes venda-trace-left {
+  0% {
+    stroke-dashoffset: 1;
+  }
+  28%, 62% {
+    stroke-dashoffset: 0;
+  }
+  84%, 100% {
+    stroke-dashoffset: -1;
+  }
+}
+
+@keyframes venda-trace-right {
+  0%, 16% {
+    stroke-dashoffset: 1;
+  }
+  46%, 68% {
+    stroke-dashoffset: 0;
+  }
+  92%, 100% {
+    stroke-dashoffset: -1;
+  }
+}
+
+.venda-spinner-left {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: venda-trace-left 1.9s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+}
+
+.venda-spinner-right {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: venda-trace-right 1.9s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .venda-spinner-left,
+  .venda-spinner-right {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+}

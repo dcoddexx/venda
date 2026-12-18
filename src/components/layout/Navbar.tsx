@@ -14,6 +14,7 @@ import { usePresence } from '../../hooks/usePresence'
 import { getInitials } from '../../lib/format'
 import { NotificationBell } from './NotificationBell'
 import { LoadingOverlay } from '../ui/FullScreenLoader'
+import { BrandLogo } from '../ui/BrandLogo'
 
 export function Navbar() {
   const { user, profile, signOut } = useAuth()
@@ -61,17 +62,7 @@ export function Navbar() {
     <header className="sticky top-0 z-30 border-b border-gray-200 bg-white/95 backdrop-blur-xs">
       <LoadingOverlay open={signingOut} message="Signing out..." />
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
-        <Link
-          to={user ? '/dashboard' : '/login'}
-          className="flex items-center gap-2.5"
-        >
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-600 text-base font-bold text-white shadow-xs">
-            V
-          </div>
-          <span className="text-lg font-bold tracking-tight text-gray-900">
-            Venda
-          </span>
-        </Link>
+        <BrandLogo size="md" theme="light" to="/" />
 
         {/* Authenticated Nav & Controls */}
         {user ? (

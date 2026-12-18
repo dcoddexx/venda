@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import {
   Activity,
   Bell,
@@ -11,9 +11,11 @@ import {
   MessageSquare,
   Search,
   Settings2,
+  ShieldAlert,
   ShieldCheck,
   Users,
   Webhook,
+  X,
 } from 'lucide-react'
 import { useAuth } from '../../hooks/useAuth'
 import { supabase } from '../../lib/supabase'
@@ -82,6 +84,7 @@ export function AdminPortalPage() {
   const [adminAlerts, setAdminAlerts] = useState<AdminNotification[]>([])
   const [subPayments, setSubPayments] = useState<SubscriptionPayment[]>([])
   const [loading, setLoading] = useState(true)
+  const [showMfaReminder, setShowMfaReminder] = useState(false)
 
   // Global settings form (null means use live appSettings)
   const [vatRateDraft, setVatRateDraft] = useState<string | null>(null)
@@ -160,6 +163,18 @@ export function AdminPortalPage() {
     let cancelled = false
     const run = async () => {
       await loadAdminData()
+      try {
+        const dismissed = sessionStorage.getItem('venda_dismiss_admin_mfa_banner')
+        if (!dismissed) {
+          const { data: factors } = await supabase.auth.mfa.listFactors()
+          const verified = (factors?.totp ?? []).some((f) => f.status === 'verified')
+          if (!cancelled && !verified) {
+            setShowMfaReminder(true)
+          }
+        }
+      } catch {
+        // ignore MFA check errors
+      }
     }
     void run()
 
@@ -415,6 +430,44 @@ export function AdminPortalPage() {
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
+      {showMfaReminder && (
+        <div
+          data-testid="admin-mfa-reminder"
+          className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-950"
+        >
+          <div className="flex items-center gap-2.5">
+            <ShieldAlert className="h-4 w-4 shrink-0 text-amber-600" />
+            <span>
+              <strong>Security Tip:</strong> Enable Two-Factor Authentication (2FA) on your
+              admin account to protect platform settings and billing controls.
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <Link
+              to="/settings"
+              className="rounded-lg bg-amber-600 px-3 py-1.5 font-semibold text-white hover:bg-amber-700"
+            >
+              Enable 2FA in Settings
+            </Link>
+            <button
+              type="button"
+              aria-label="Dismiss 2FA reminder"
+              onClick={() => {
+                setShowMfaReminder(false)
+                try {
+                  sessionStorage.setItem('venda_dismiss_admin_mfa_banner', '1')
+                } catch {
+                  // ignore
+                }
+              }}
+              className="rounded-lg p-1 text-amber-700 hover:bg-amber-100"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      )}
+
       <div className="mb-6 flex items-center gap-3">
         <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-600 text-white">
           <ShieldCheck className="h-5 w-5" />

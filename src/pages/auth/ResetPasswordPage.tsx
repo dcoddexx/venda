@@ -5,6 +5,7 @@ import { supabase } from '../../lib/supabase'
 import { PasswordCriteria } from '../../components/auth/PasswordCriteria'
 import { validatePassword } from '../../lib/password'
 import { LoadingOverlay } from '../../components/ui/FullScreenLoader'
+import { BrandLogo } from '../../components/ui/BrandLogo'
 
 export function ResetPasswordPage() {
   const navigate = useNavigate()
@@ -66,6 +67,9 @@ export function ResetPasswordPage() {
         ) : (
           <>
             <div className="mb-6">
+              <div className="mb-4">
+                <BrandLogo size="sm" theme="light" to="/" />
+              </div>
               <h1 className="text-2xl font-bold tracking-tight text-gray-900">
                 Set a new password
               </h1>

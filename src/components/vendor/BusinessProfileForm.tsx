@@ -1,5 +1,13 @@
 import { useState, type ChangeEvent, type FormEvent } from 'react'
-import { Building2, CheckCircle2, ImagePlus, Landmark, Phone, Upload } from 'lucide-react'
+import {
+  AlertTriangle,
+  Building2,
+  CheckCircle2,
+  ImagePlus,
+  Landmark,
+  Phone,
+  Upload,
+} from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import { getInitials } from '../../lib/format'
 import type { Profile } from '../../types/database'
@@ -270,6 +278,22 @@ export function BusinessProfileForm({
             />
           </div>
         </div>
+
+        {profile?.is_onboarded &&
+          (bankName.trim() !== (profile.bank_name ?? '').trim() ||
+            accountNumber.trim() !== (profile.account_number ?? '').trim() ||
+            accountName.trim() !== (profile.account_name ?? '').trim()) && (
+            <div
+              data-testid="bank-change-warning"
+              className="mt-4 flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-xs text-amber-950"
+            >
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+              <p className="leading-relaxed">
+                You are changing your payout bank details. Buyers on future and unpaid
+                invoices will see the updated account, and a security alert will be logged.
+              </p>
+            </div>
+          )}
       </div>
 
       <button

@@ -26,6 +26,7 @@ import {
 } from 'lucide-react'
 import { useAuth } from '../hooks/useAuth'
 import { formatNaira } from '../lib/format'
+import { BrandLogo } from '../components/ui/BrandLogo'
 
 const REEL_SCENES = [
   { id: 'build', label: '1. Build' },
@@ -100,14 +101,7 @@ export function HomePage() {
         {/* Top Navigation */}
         <header className="sticky top-0 z-40 border-b border-gray-800/80 bg-[#111827]/95 text-white backdrop-blur-md">
           <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
-            <Link to="/" className="flex items-center gap-2.5">
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-600 text-base font-bold text-white shadow-sm">
-                V
-              </div>
-              <span className="text-lg font-bold tracking-tight text-white">
-                Venda
-              </span>
-            </Link>
+            <BrandLogo size="md" theme="dark" to="/" />
 
             <nav className="hidden items-center gap-6 text-sm font-medium text-gray-300 md:flex">
               <a href="#how-it-works" className="transition hover:text-white">
@@ -879,9 +873,13 @@ export function HomePage() {
         {/* Clean Footer */}
         <footer className="border-t border-gray-200 bg-white py-8 text-xs text-gray-500">
           <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-4 sm:flex-row sm:px-6">
-            <p className="font-medium text-gray-700">
-              Venda - Instant Order &amp; Invoice Links for Nigerian Social Vendors
-            </p>
+            <div className="flex items-center gap-3">
+              <BrandLogo size="sm" theme="light" to="/" />
+              <span className="hidden text-gray-400 sm:inline">|</span>
+              <p className="font-medium text-gray-600">
+                Instant Order &amp; Invoice Links
+              </p>
+            </div>
             <div className="flex flex-wrap items-center gap-5">
               <Link to="/pricing" className="hover:text-gray-900">
                 Pricing

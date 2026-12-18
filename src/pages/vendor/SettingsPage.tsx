@@ -12,6 +12,7 @@ import { useAuth } from '../../hooks/useAuth'
 import { BusinessProfileForm } from '../../components/vendor/BusinessProfileForm'
 import { NoticeBanner } from '../../components/layout/NoticeBanner'
 import { LoadingOverlay } from '../../components/ui/FullScreenLoader'
+import { MfaSecurityCard } from '../../components/security/MfaSecurityCard'
 import {
   manageProSubscription,
   startProCheckout,
@@ -303,6 +304,8 @@ export function SettingsPage() {
           }}
         />
       </div>
+
+      <MfaSecurityCard />
     </div>
   )
 }

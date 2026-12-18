@@ -12,6 +12,7 @@ export function usePresence(userId: string | undefined) {
     }
 
     let active = true
+    let channel: ReturnType<typeof supabase.channel> | null = null
 
     const updateDbOnline = async (online: boolean) => {
       try {
@@ -27,44 +28,49 @@ export function usePresence(userId: string | undefined) {
       }
     }
 
-    let channel: ReturnType<typeof supabase.channel> | null = null
+    const setupPresence = async () => {
+      try {
+        const existing = supabase
+          .getChannels()
+          .find((c) => c.topic === `realtime:${PRESENCE_TOPIC}`)
 
-    try {
-      const existing = supabase
-        .getChannels()
-        .find((c) => c.topic === `realtime:${PRESENCE_TOPIC}`)
-      if (existing) {
-        void supabase.removeChannel(existing)
-      }
+        if (existing) {
+          await supabase.removeChannel(existing)
+        }
 
-      channel = supabase.channel(PRESENCE_TOPIC, {
-        config: {
-          presence: { key: userId },
-        },
-      })
+        if (!active) return
 
-      channel
-        .on('presence', { event: 'sync' }, () => {
-          if (!active || !channel) return
-          const state = channel.presenceState()
-          const present = Boolean(state[userId] && state[userId].length > 0)
-          setIsOnline(present)
+        channel = supabase.channel(PRESENCE_TOPIC, {
+          config: {
+            presence: { key: userId },
+          },
         })
-        .subscribe(async (status) => {
-          if (status === 'SUBSCRIBED' && active && channel) {
-            await channel.track({
-              user_id: userId,
-              online_at: new Date().toISOString(),
-            })
-            if (active) {
-              setIsOnline(true)
-              void updateDbOnline(true)
+
+        channel
+          .on('presence', { event: 'sync' }, () => {
+            if (!active || !channel) return
+            const state = channel.presenceState()
+            const present = Boolean(state[userId] && state[userId].length > 0)
+            setIsOnline(present)
+          })
+          .subscribe(async (status) => {
+            if (status === 'SUBSCRIBED' && active && channel) {
+              await channel.track({
+                user_id: userId,
+                online_at: new Date().toISOString(),
+              })
+              if (active) {
+                setIsOnline(true)
+                void updateDbOnline(true)
+              }
             }
-          }
-        })
-    } catch (err) {
-      console.warn('Presence Realtime subscription error:', err)
+          })
+      } catch (err) {
+        console.warn('Presence Realtime subscription error:', err)
+      }
     }
+
+    void setupPresence()
 
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'visible' && channel) {

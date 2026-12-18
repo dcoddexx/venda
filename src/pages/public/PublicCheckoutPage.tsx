@@ -9,7 +9,6 @@ import {
   Landmark,
   MessageCircle,
   Receipt,
-  ShieldCheck,
   Upload,
 } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
@@ -21,6 +20,7 @@ import {
 } from '../../lib/format'
 import type { PublicInvoicePayload } from '../../types/database'
 import { LoadingOverlay } from '../../components/ui/FullScreenLoader'
+import { BrandLogo } from '../../components/ui/BrandLogo'
 
 const MAX_RECEIPT_BYTES = 2 * 1024 * 1024 // 2MB
 
@@ -578,10 +578,10 @@ export function PublicCheckoutPage() {
           </>
         )}
 
-        <p className="flex items-center justify-center gap-1.5 pb-4 text-xs text-gray-400">
-          <ShieldCheck className="h-3.5 w-3.5" />
-          Powered by Venda
-        </p>
+        <div className="flex items-center justify-center gap-2 pb-4 text-xs text-gray-400">
+          <span>Powered by</span>
+          <BrandLogo size="sm" theme="light" to="/" />
+        </div>
       </div>
     </div>
   )

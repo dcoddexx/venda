@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
-import { Bell, CheckCircle2, RotateCcw, Send } from 'lucide-react'
+import { Bell, CheckCircle2, Mail, RotateCcw, Send } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
+import { extractFunctionErrorMessage } from '../../lib/billing'
 import type { NotificationTemplate, Profile } from '../../types/database'
 
 type TargetMode = 'single' | 'all' | 'free' | 'pro' | 'unonboarded'
@@ -33,6 +34,54 @@ export function AdminNotificationsTab({
   const [tplBody, setTplBody] = useState('')
   const [tplEnabled, setTplEnabled] = useState(true)
   const [savingTpl, setSavingTpl] = useState(false)
+
+  // Test Admin Email Alert state
+  const [testingEmail, setTestingEmail] = useState(false)
+  const [emailTestMsg, setEmailTestMsg] = useState<string | null>(null)
+  const [emailTestErr, setEmailTestErr] = useState<string | null>(null)
+
+  const handleSendTestEmail = async () => {
+    setEmailTestMsg(null)
+    setEmailTestErr(null)
+    setTestingEmail(true)
+    try {
+      const { data, error } = await supabase.functions.invoke(
+        'send-admin-alert-email',
+        {
+          body: {
+            event_key: 'admin_test_alert',
+            title: 'Test Admin Audit Alert',
+            body: 'This is a test audit alert from the Venda Admin Portal.',
+            category: 'system',
+            severity: 'info',
+            action_url: '/admin?tab=notifications',
+          },
+        }
+      )
+
+      if (error) {
+        const msg = await extractFunctionErrorMessage(
+          error,
+          'Unable to send test admin email.'
+        )
+        setEmailTestErr(msg)
+        return
+      }
+
+      const payload = data as { skipped?: boolean; reason?: string; sent?: boolean } | null
+      if (payload?.skipped) {
+        setEmailTestErr(payload.reason || 'Email alert secrets are not configured yet.')
+      } else {
+        setEmailTestMsg('Test admin alert email sent successfully.')
+      }
+    } catch (err) {
+      setEmailTestErr(
+        err instanceof Error ? err.message : 'Unable to send test admin email.'
+      )
+    } finally {
+      setTestingEmail(false)
+    }
+  }
 
   const matchingVendors = vendors.filter((v) => {
     const q = vendorSearch.trim().toLowerCase()
@@ -262,27 +311,63 @@ export function AdminNotificationsTab({
         </form>
 
         {/* Live Card Preview */}
-        <div className="rounded-2xl border border-gray-200 bg-white p-6 shadow-xs lg:col-span-5">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-gray-500">
-            Live Unread Preview
-          </h3>
-          <div className="mt-4 overflow-hidden rounded-xl border border-gray-200">
-            <div className="flex items-start gap-2.5 border-l-4 border-indigo-600 bg-indigo-50/90 px-4 py-3.5">
-              <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-indigo-600" />
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-xs font-bold text-gray-900">
-                  {title.trim() || 'Notification Title'}
-                </p>
-                <p className="mt-1 text-xs font-medium text-gray-700">
-                  {body.trim() || 'Your notification message preview will appear here.'}
-                </p>
-                {actionUrl.trim() && (
-                  <p className="mt-1.5 text-[11px] font-semibold text-indigo-700">
-                    Action: {actionUrl.trim()}
+        <div className="space-y-4 lg:col-span-5">
+          <div className="rounded-2xl border border-gray-200 bg-white p-6 shadow-xs">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-gray-500">
+              Live Unread Preview
+            </h3>
+            <div className="mt-4 overflow-hidden rounded-xl border border-gray-200">
+              <div className="flex items-start gap-2.5 border-l-4 border-indigo-600 bg-indigo-50/90 px-4 py-3.5">
+                <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-indigo-600" />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-xs font-bold text-gray-900">
+                    {title.trim() || 'Notification Title'}
                   </p>
-                )}
+                  <p className="mt-1 text-xs font-medium text-gray-700">
+                    {body.trim() || 'Your notification message preview will appear here.'}
+                  </p>
+                  {actionUrl.trim() && (
+                    <p className="mt-1.5 text-[11px] font-semibold text-indigo-700">
+                      Action: {actionUrl.trim()}
+                    </p>
+                  )}
+                </div>
               </div>
             </div>
+          </div>
+
+          <div className="rounded-2xl border border-gray-200 bg-white p-6 shadow-xs">
+            <div className="flex items-center gap-2">
+              <Mail className="h-4 w-4 text-indigo-600" />
+              <h3 className="text-sm font-bold text-gray-900">
+                Admin Email Audit Alerts
+              </h3>
+            </div>
+            <p className="mt-1 text-xs text-gray-500">
+              Verify that Resend (`RESEND_API_KEY` + `ADMIN_ALERT_EMAIL`) is configured
+              for critical billing and security alerts.
+            </p>
+
+            {emailTestMsg && (
+              <div className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800">
+                {emailTestMsg}
+              </div>
+            )}
+            {emailTestErr && (
+              <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                {emailTestErr}
+              </div>
+            )}
+
+            <button
+              type="button"
+              disabled={testingEmail}
+              onClick={() => void handleSendTestEmail()}
+              className="mt-4 inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-gray-300 bg-white px-4 py-2 text-xs font-semibold text-gray-800 hover:bg-gray-50 disabled:opacity-60"
+            >
+              <Mail className="h-3.5 w-3.5" />
+              {testingEmail ? 'Sending Test...' : 'Send Test Admin Email'}
+            </button>
           </div>
         </div>
       </div>

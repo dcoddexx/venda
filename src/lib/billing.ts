@@ -1,3 +1,8 @@
+import {
+  FunctionsFetchError,
+  FunctionsHttpError,
+  FunctionsRelayError,
+} from '@supabase/supabase-js'
 import { supabase } from './supabase'
 
 export type ProCheckoutMode =
@@ -5,13 +10,55 @@ export type ProCheckoutMode =
   | 'annual_auto'
   | 'monthly_pass_transfer'
 
+export async function extractFunctionErrorMessage(
+  error: unknown,
+  fallback: string
+): Promise<string> {
+  if (error instanceof FunctionsHttpError) {
+    try {
+      const payload = (await error.context.json()) as {
+        error?: string
+        message?: string
+      } | null
+      if (payload?.error) return payload.error
+      if (payload?.message) return payload.message
+    } catch {
+      try {
+        const text = await error.context.text()
+        if (text && text.trim().length > 0) return text.trim()
+      } catch {
+        // ignore body read failures
+      }
+    }
+    return fallback
+  }
+
+  if (error instanceof FunctionsRelayError) {
+    return error.message || 'Unable to reach server function. Please try again.'
+  }
+
+  if (error instanceof FunctionsFetchError) {
+    return 'Network error while contacting server. Please check your connection.'
+  }
+
+  if (error instanceof Error && error.message) {
+    return error.message
+  }
+
+  return fallback
+}
+
 export async function startProCheckout(mode: ProCheckoutMode): Promise<string> {
   const { data, error } = await supabase.functions.invoke('create-pro-checkout', {
     body: { mode },
   })
 
   if (error) {
-    throw new Error(error.message || 'Unable to start Paystack checkout.')
+    const msg = await extractFunctionErrorMessage(
+      error,
+      'Unable to start Paystack checkout.'
+    )
+    throw new Error(msg)
   }
 
   const payload = data as { authorization_url?: string; error?: string } | null
@@ -30,7 +77,11 @@ export async function verifyProPayment(reference: string): Promise<void> {
   })
 
   if (error) {
-    throw new Error(error.message || 'Unable to verify Paystack payment.')
+    const msg = await extractFunctionErrorMessage(
+      error,
+      'Unable to verify Paystack payment.'
+    )
+    throw new Error(msg)
   }
 
   const payload = data as { ok?: boolean; error?: string } | null
@@ -48,7 +99,11 @@ export async function manageProSubscription(
   )
 
   if (error) {
-    throw new Error(error.message || 'Unable to update subscription.')
+    const msg = await extractFunctionErrorMessage(
+      error,
+      'Unable to update subscription.'
+    )
+    throw new Error(msg)
   }
 
   const payload = data as { link?: string; status?: string; error?: string } | null

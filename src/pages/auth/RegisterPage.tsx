@@ -1,10 +1,14 @@
-import { useState, type FormEvent } from 'react'
+import { useMemo, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Eye, EyeOff, Lock, Mail, ArrowRight, CheckCircle2 } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import { PasswordCriteria } from '../../components/auth/PasswordCriteria'
 import { validatePassword } from '../../lib/password'
 import { LoadingOverlay } from '../../components/ui/FullScreenLoader'
+import { BrandLogo } from '../../components/ui/BrandLogo'
+import { detectInAppBrowser } from '../../utils/inAppBrowser'
+import { InAppBrowserBanner } from '../../components/auth/InAppBrowserBanner'
+import { GoogleMark } from '../../components/auth/GoogleMark'
 
 export function RegisterPage() {
   const navigate = useNavigate()
@@ -13,12 +17,43 @@ export function RegisterPage() {
   const [confirmPassword, setConfirmPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [submitting, setSubmitting] = useState(false)
+  const [oauthLoading, setOauthLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [confirmationSent, setConfirmationSent] = useState(false)
+  const [highlightBanner, setHighlightBanner] = useState(false)
+
+  const inAppInfo = useMemo(() => detectInAppBrowser(), [])
 
   const passwordStatus = validatePassword(password)
   const passwordsMatch = password === confirmPassword && confirmPassword.length > 0
   const canSubmit = passwordStatus.isValid && email.trim().length > 0 && !submitting
+
+  const handleGoogleSignIn = async () => {
+    setError(null)
+    if (inAppInfo.isInApp) {
+      setHighlightBanner(true)
+      document
+        .getElementById('in-app-browser-banner')
+        ?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      return
+    }
+
+    setOauthLoading(true)
+    try {
+      const redirectTo = `${window.location.origin.replace(/\/+$/, '')}/dashboard`
+      const { error: oauthErr } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: { redirectTo },
+      })
+      if (oauthErr) {
+        setError(oauthErr.message)
+        setOauthLoading(false)
+      }
+    } catch {
+      setError('Unable to start Google Sign-In. Please try again.')
+      setOauthLoading(false)
+    }
+  }
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
@@ -40,7 +75,7 @@ export function RegisterPage() {
         email: email.trim(),
         password,
         options: {
-          emailRedirectTo: `${window.location.origin}/onboarding`,
+          emailRedirectTo: `${window.location.origin.replace(/\/+$/, '')}/onboarding`,
         },
       })
 
@@ -86,11 +121,14 @@ export function RegisterPage() {
 
   return (
     <div className="flex min-h-[calc(100vh-4rem)] items-center justify-center px-4 py-10">
-      <LoadingOverlay open={submitting} message="Creating your account..." />
+      <LoadingOverlay
+        open={submitting || oauthLoading}
+        message={oauthLoading ? 'Redirecting to Google...' : 'Creating your account...'}
+      />
       <div className="w-full max-w-md rounded-2xl border border-gray-200 bg-white p-6 shadow-sm sm:p-8">
         <div className="mb-6 text-center">
-          <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-indigo-600 text-lg font-bold text-white shadow-sm">
-            V
+          <div className="mb-4 flex justify-center">
+            <BrandLogo size="lg" theme="light" to="/" />
           </div>
           <h1 className="text-2xl font-bold tracking-tight text-gray-900">
             Create your Venda account
@@ -100,11 +138,36 @@ export function RegisterPage() {
           </p>
         </div>
 
+        {inAppInfo.isInApp && (
+          <InAppBrowserBanner
+            appName={inAppInfo.appName}
+            highlighted={highlightBanner}
+          />
+        )}
+
         {error && (
           <div className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
             {error}
           </div>
         )}
+
+        <button
+          type="button"
+          onClick={() => void handleGoogleSignIn()}
+          disabled={submitting || oauthLoading}
+          className="flex min-h-[44px] w-full items-center justify-center gap-2.5 rounded-xl border border-gray-300 bg-white px-4 py-2.5 text-sm font-semibold text-gray-800 shadow-2xs transition hover:bg-gray-50 disabled:opacity-60"
+        >
+          <GoogleMark />
+          Continue with Google
+        </button>
+
+        <div className="my-5 flex items-center gap-3">
+          <div className="h-px flex-1 bg-gray-200" />
+          <span className="text-xs font-medium text-gray-400">
+            or continue with email
+          </span>
+          <div className="h-px flex-1 bg-gray-200" />
+        </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
